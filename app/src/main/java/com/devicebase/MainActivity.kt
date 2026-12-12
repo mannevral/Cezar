@@ -4,7 +4,27 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.devicebase.ui.Brand
+import com.devicebase.ui.BrandMark
+import kotlinx.coroutines.delay
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -41,6 +61,7 @@ import com.devicebase.presentation.MainViewModel
 import com.devicebase.ui.DeviceBaseTheme
 import com.devicebase.ui.LocalAnimations
 import com.devicebase.ui.Routes
+import com.devicebase.ui.screens.AboutScreen
 import com.devicebase.ui.screens.BrandScreen
 import com.devicebase.ui.screens.BrandsScreen
 import com.devicebase.ui.screens.CatalogScreen
@@ -91,6 +112,36 @@ private fun NavHostController.goTop(route: String) {
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
+    var showIntro by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        delay(1100)
+        showIntro = false
+    }
+    Box(Modifier.fillMaxSize()) {
+        AppScaffold(vm)
+        AnimatedVisibility(visible = showIntro, exit = fadeOut()) { IntroOverlay() }
+    }
+}
+
+@Composable
+private fun IntroOverlay() {
+    Box(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Brand.Navy, Brand.Blue)))
+            .pointerInput(Unit) {},
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BrandMark(size = 96.dp, textSize = 52.sp)
+            Spacer(Modifier.height(20.dp))
+            Text(Brand.APP_NAME, color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Text("by ${Brand.DEVELOPER}", color = Brand.Glow, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun AppScaffold(vm: MainViewModel) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val animations = LocalAnimations.current
@@ -138,6 +189,7 @@ fun AppRoot(vm: MainViewModel) {
             composable(Routes.FINDER) { FinderScreen(vm, nav) }
             composable(Routes.CHIPS) { ChipsScreen(vm, nav) }
             composable(Routes.BRANDS) { BrandsScreen(vm, nav) }
+            composable(Routes.ABOUT) { AboutScreen(nav) }
             composable("device/{id}") { e -> DeviceScreen(vm, nav, e.arguments?.getString("id").orEmpty()) }
             composable("brand/{name}") { e -> BrandScreen(vm, nav, e.arguments?.getString("name").orEmpty()) }
             composable("chip/{name}") { e -> ChipDetailScreen(vm, nav, e.arguments?.getString("name").orEmpty()) }

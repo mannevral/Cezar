@@ -49,9 +49,10 @@ import androidx.navigation.NavHostController
 import com.devicebase.data.settings.ThemeMode
 import com.devicebase.presentation.MainViewModel
 import com.devicebase.ui.Accents
+import com.devicebase.ui.Brand
 import com.devicebase.ui.LocalPad
-
-private const val APP_VERSION = "1.0.0"
+import com.devicebase.ui.Routes
+import com.devicebase.ui.openTelegram
 
 @Composable
 private fun Group(title: String) {
@@ -75,8 +76,8 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val devices by vm.devices.collectAsStateWithLifecycle()
     val pad = LocalPad.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var showLicenses by remember { mutableStateOf(false) }
-    var showAbout by remember { mutableStateOf(false) }
     var urlText by remember(s.remoteUrl) { mutableStateOf(s.remoteUrl) }
 
     val importCatalog = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -141,6 +142,15 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                 headlineContent = { Text("Устройств в базе: ${devices.size}") },
                 supportingContent = { Text("Встроенный каталог работает без интернета. Данные могут содержать неточности — сверяйтесь с сайтами производителей.") }
             )
+            ListItem(
+                headlineContent = { Text("Последнее обновление с сервера") },
+                supportingContent = {
+                    Text(
+                        if (s.lastSync == 0L) "ещё не обновлялось"
+                        else java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(s.lastSync))
+                    )
+                }
+            )
             Column(Modifier.padding(horizontal = pad)) {
                 OutlinedTextField(
                     value = urlText, onValueChange = { urlText = it },
@@ -180,9 +190,14 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
 
             Group("О приложении")
             ListItem(
-                headlineContent = { Text("DeviceBase") },
-                supportingContent = { Text("Версия $APP_VERSION") },
-                modifier = Modifier.clickable { showAbout = true }
+                headlineContent = { Text(Brand.APP_NAME) },
+                supportingContent = { Text("Версия ${Brand.VERSION} · разработчик ${Brand.DEVELOPER}") },
+                modifier = Modifier.clickable { nav.navigate(Routes.ABOUT) }
+            )
+            ListItem(
+                headlineContent = { Text("Telegram-канал ${Brand.DEVELOPER}") },
+                supportingContent = { Text("t.me/${Brand.TELEGRAM_HANDLE}") },
+                modifier = Modifier.clickable { openTelegram(context) }
             )
             ListItem(
                 headlineContent = { Text("Лицензии") },
@@ -203,20 +218,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                         "• AndroidX (Compose, Material 3, Navigation, Room, DataStore, Lifecycle)\n" +
                         "• Kotlin и kotlinx.coroutines\n" +
                         "• kotlinx.serialization\n\n" +
-                        "Названия брендов принадлежат их владельцам. DeviceBase не связан с производителями."
-                )
-            }
-        )
-    }
-    if (showAbout) {
-        AlertDialog(
-            onDismissRequest = { showAbout = false },
-            confirmButton = { TextButton(onClick = { showAbout = false }) { Text("Закрыть") } },
-            title = { Text("DeviceBase $APP_VERSION") },
-            text = {
-                Text(
-                    "Энциклопедия смартфонов с каталогом, сравнением, рейтингами и подбором.\n\n" +
-                        "Рейтинги рассчитываются по заявленным характеристикам. Фотографий устройств нет: вместо них рисуется схематичный силуэт."
+                        "Названия брендов принадлежат их владельцам. ČEZAR Devices не связан с производителями."
                 )
             }
         )

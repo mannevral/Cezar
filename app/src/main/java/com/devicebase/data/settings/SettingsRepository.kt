@@ -23,7 +23,8 @@ data class AppSettings(
     val autoSync: Boolean = false,
     val remoteUrl: String = "",
     val compareIds: List<String> = emptyList(),
-    val searchHistory: List<String> = emptyList()
+    val searchHistory: List<String> = emptyList(),
+    val lastSync: Long = 0L
 )
 
 private val Context.dataStore by preferencesDataStore(name = "devicebase_settings")
@@ -42,6 +43,7 @@ class SettingsRepository(private val context: Context) {
         val compare = stringPreferencesKey("compare_ids")
         val history = stringPreferencesKey("search_history")
         val seedVersion = intPreferencesKey("seed_version")
+        val lastSync = androidx.datastore.preferences.core.longPreferencesKey("last_sync")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -55,7 +57,8 @@ class SettingsRepository(private val context: Context) {
             autoSync = p[K.autoSync] ?: false,
             remoteUrl = p[K.remoteUrl] ?: "",
             compareIds = (p[K.compare] ?: "").split(",").filter { it.isNotBlank() },
-            searchHistory = (p[K.history] ?: "").split("\n").filter { it.isNotBlank() }
+            searchHistory = (p[K.history] ?: "").split("\n").filter { it.isNotBlank() },
+            lastSync = p[K.lastSync] ?: 0L
         )
     }
 
@@ -64,6 +67,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun seedVersion(): Int = context.dataStore.data.first()[K.seedVersion] ?: 0
+    suspend fun setLastSync(v: Long) = edit { it[K.lastSync] = v }
     suspend fun setSeedVersion(v: Int) = edit { it[K.seedVersion] = v }
     suspend fun setTheme(v: ThemeMode) = edit { it[K.theme] = v.name }
     suspend fun setDynamicColor(v: Boolean) = edit { it[K.dynamic] = v }

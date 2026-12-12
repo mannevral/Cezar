@@ -10,6 +10,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
+import com.devicebase.ui.Brand
+import com.devicebase.ui.BrandMark
+import com.devicebase.ui.openTelegram
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -67,15 +73,27 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val pad = LocalPad.current
+    val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().padding(start = pad, end = 4.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            BrandMark(size = 40.dp, textSize = 22.sp)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("DeviceBase", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-                Text("Энциклопедия смартфонов", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    Brand.APP_NAME,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { openTelegram(context) }
+                )
+                Text(
+                    "by ${Brand.DEVELOPER} · энциклопедия смартфонов",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
         }

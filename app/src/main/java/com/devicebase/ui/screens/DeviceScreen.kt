@@ -57,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.usecase.Category
+import com.devicebase.domain.usecase.ScorePart
+import com.devicebase.domain.usecase.Scoring
 import com.devicebase.domain.usecase.NO_DATA
 import com.devicebase.domain.usecase.Spec
 import com.devicebase.domain.usecase.SpecContext
@@ -203,6 +205,8 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                 }
             }
 
+            item { ScoreBreakdownCard(d, scoring) }
+
             val categories: List<Category?> = listOf(null) + Category.values().toList()
             items(categories, key = { categoryLabel(it) }) { c ->
                 val specs = Specs.forCategory(c)
@@ -250,6 +254,8 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                     }
                 }
             }
+
+            item { SourcesCard(d) }
 
             if (d.notes != null) {
                 item {
@@ -327,5 +333,97 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
             title = { Text(spec.label) },
             text = { Text(spec.info) }
         )
+    }
+}
+
+@Composable
+private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
+    val parts = remember(d, scoring) { scoring.explain(d) }
+    var open by rememberSaveable(d.id) { mutableStateOf(false) }
+    var info by remember { mutableStateOf<ScorePart?>(null) }
+    Card(
+        onClick = { open = !open },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = LocalPad.current, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Из чего складывается оценка", Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
+                )
+                Text("${scoring.overall(d).toInt()}/100  ", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null)
+            }
+            if (open) {
+                Spacer(Modifier.height(8.dp))
+                parts.forEach { p ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { info = p }.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(p.category.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            p.score?.let { "${it.toInt()}" } ?: "нет данных", Modifier.width(78.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (p.score == null) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                        )
+                        Text("вес ${p.weight.fmt(1)}", Modifier.width(64.dp), style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            p.contribution?.let { "+${it.fmt(1)}" } ?: "—", Modifier.width(48.dp),
+                            fontWeight = FontWeight.Medium, style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Итоговый балл — взвешенное среднее категорий, по которым есть данные. Нажмите на категорию, чтобы увидеть формулу.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "Виды оценок не смешиваются: расчёт по заявленным характеристикам — есть; синтетические бенчмарки — нет данных; оценки пользователей — нет данных.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+    info?.let { p ->
+        AlertDialog(
+            onDismissRequest = { info = null },
+            confirmButton = { TextButton(onClick = { info = null }) { Text("Понятно") } },
+            title = { Text(p.category.label) },
+            text = { Text(p.method) }
+        )
+    }
+}
+
+@Composable
+private fun SourcesCard(d: Device) {
+    val pad = LocalPad.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Источники и актуальность", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("Данные обновлены: ${d.updatedAt ?: NO_DATA}", style = MaterialTheme.typography.bodyMedium)
+            if (d.sources.isEmpty()) {
+                Text("Источник: $NO_DATA", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                d.sources.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium) }
+            }
+            if (d.fieldSources.isNotEmpty()) {
+                val bySource = d.fieldSources.entries.groupBy({ it.value }, { it.key })
+                Spacer(Modifier.height(6.dp))
+                Text("Происхождение полей:", style = MaterialTheme.typography.labelLarge)
+                bySource.forEach { (src, names) ->
+                    Text("$src: ${names.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }

@@ -14,6 +14,7 @@ object Routes {
     const val FINDER = "finder"
     const val CHIPS = "chips"
     const val BRANDS = "brands"
+    const val ABOUT = "about"
 }
 
 fun NavController.openDevice(id: String) = navigate("device/${Uri.encode(id)}")

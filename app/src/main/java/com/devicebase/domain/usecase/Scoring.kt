@@ -17,6 +17,15 @@ enum class Category(val label: String, val weight: Double) {
     SOFTWARE("Поддержка ПО", 1.0)
 }
 
+/** Одна строка разбора итоговой оценки. contribution — вклад категории в итоговый балл. */
+data class ScorePart(
+    val category: Category,
+    val score: Double?,
+    val weight: Double,
+    val contribution: Double?,
+    val method: String
+)
+
 enum class RatingKind(val label: String, val unit: String) {
     OVERALL("Общий балл", "из 100"),
     PERFORMANCE("Производительность", "из 100"),
@@ -112,6 +121,27 @@ class Scoring(private val socs: Map<String, Soc>) {
             ipPart + frac(230.0 - d.weightG, 100.0) * 30 + frac(9.5 - d.thicknessMm, 2.5) * 30
         }
         Category.SOFTWARE -> d.updateYears?.let { frac(it.toDouble(), 7.0) * 100 }
+    }
+
+    /** Как устроена оценка категории (показывается пользователю). */
+    fun methodology(c: Category): String = when (c) {
+        Category.DISPLAY -> "Частота обновления (до 30 баллов, максимум при 144 Гц) + яркость (до 30, максимум 4500 нит) + плотность пикселей (до 25, максимум 500 ppi) + OLED-матрица (15)."
+        Category.PERFORMANCE -> "Индекс класса чипа × 0,85 + оперативная память (до 15, максимум при 16 ГБ). Индекс — редакторская оценка поколения и класса чипа, а не результат бенчмарка."
+        Category.CAMERA -> "Разрешение основной камеры (до 40, предел 50 МП: больше мегапикселей баллов не добавляет) + число модулей (до 30, максимум 4) + телефото или перископ (30)."
+        Category.BATTERY -> "Ёмкость аккумулятора: 6000 мАч и больше — 100 баллов."
+        Category.CHARGING -> "Проводная зарядка (до 75, максимум 100 Вт) + беспроводная (до 25, максимум 50 Вт). Если мощность неизвестна, категория не учитывается."
+        Category.MEMORY -> "Оперативная память (до 60, максимум 16 ГБ) + накопитель (до 40, шкала логарифмическая от 64 ГБ до 1 ТБ)."
+        Category.CONNECTIVITY -> "5G (50) + порт USB (USB 3.x — 50, USB 2.0 — 25, Lightning — 10)."
+        Category.BODY -> "Защита от воды и пыли (до 40) + лёгкость (до 30, лучше меньше 230 г) + тонкость (до 30, лучше тоньше 9,5 мм)."
+        Category.SOFTWARE -> "Срок обновлений: 7 лет и больше — 100 баллов. Если срок неизвестен, категория не учитывается."
+    }
+
+    fun explain(d: Device): List<ScorePart> {
+        val raw = Category.values().map { c -> Triple(c, score(d, c), c.weight) }
+        val totalWeight = raw.filter { it.second != null }.sumOf { it.third }
+        return raw.map { (c, s, w) ->
+            ScorePart(c, s, w, if (s != null && totalWeight > 0) s * w / totalWeight else null, methodology(c))
+        }
     }
 
     fun overall(d: Device): Double {

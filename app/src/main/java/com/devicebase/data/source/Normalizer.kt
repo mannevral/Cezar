@@ -1,0 +1,87 @@
+package com.devicebase.data.source
+
+import com.devicebase.domain.model.Device
+
+/** Приводит данные разных источников к единому виду: единицы, названия брендов, формат разрешения. */
+object Normalizer {
+
+    private val brandAliases = mapOf(
+        "apple" to "Apple",
+        "samsung" to "Samsung",
+        "samsung electronics" to "Samsung",
+        "google" to "Google",
+        "oneplus" to "OnePlus",
+        "one plus" to "OnePlus",
+        "xiaomi" to "Xiaomi",
+        "redmi" to "Redmi",
+        "poco" to "POCO",
+        "xiaomi poco" to "POCO",
+        "nothing" to "Nothing",
+        "oppo" to "OPPO",
+        "vivo" to "Vivo",
+        "realme" to "Realme",
+        "motorola" to "Motorola",
+        "sony" to "Sony",
+        "asus" to "ASUS",
+        "huawei" to "Huawei",
+        "honor" to "Honor",
+        "zte" to "ZTE",
+        "nubia" to "Nubia",
+        "lenovo" to "Lenovo",
+        "tecno" to "Tecno",
+        "infinix" to "Infinix"
+    )
+
+    fun brand(raw: String): String {
+        val key = raw.trim().lowercase().replace(Regex("\\s+"), " ")
+        return brandAliases[key] ?: raw.trim()
+    }
+
+    /** «1080 x 2400», «1080×2400», «2400x1080» → «2400x1080» (большая сторона первой). */
+    fun resolution(raw: String): String? {
+        val m = Regex("(\\d{3,5})\\s*[x×хХ*]\\s*(\\d{3,5})").find(raw) ?: return null
+        val a = m.groupValues[1].toInt()
+        val b = m.groupValues[2].toInt()
+        return "${maxOf(a, b)}x${minOf(a, b)}"
+    }
+
+    private fun number(raw: String): Double? {
+        val cleaned = raw.replace(',', '.').replace(Regex("(?<=\\d)[\\s ](?=\\d{3}\\b)"), "")
+        return Regex("\\d+(?:\\.\\d+)?").find(cleaned)?.value?.toDoubleOrNull()
+    }
+
+    fun batteryMah(raw: String): Int? = number(raw)?.toInt()?.takeIf { it > 0 }
+
+    fun watts(raw: String): Double? = number(raw)
+
+    /** «6.7 inches», «6,7″», «6.7"» → 6.7 */
+    fun inches(raw: String): Double? = number(raw)
+
+    fun normalize(d: Device): Device {
+        val res = resolution(d.resolution) ?: d.resolution
+        return d.copy(
+            brand = brand(d.brand),
+            name = d.name.trim().replace(Regex("\\s+"), " "),
+            resolution = res
+        )
+    }
+}
+
+/** Проверка правдоподобия. Устройство с ошибками не попадает в базу. */
+object Validator {
+    fun validate(d: Device, currentYear: Int = java.time.LocalDate.now().year): List<String> {
+        val problems = mutableListOf<String>()
+        if (d.id.isBlank()) problems += "пустой id"
+        if (d.brand.isBlank() || d.name.isBlank()) problems += "нет бренда или названия"
+        if (d.year !in 2005..(currentYear + 1)) problems += "год ${d.year} вне диапазона"
+        if (d.displayInches !in 3.0..9.5) problems += "диагональ ${d.displayInches}″ вне диапазона"
+        if (d.refreshHz !in 30..250) problems += "частота ${d.refreshHz} Гц вне диапазона"
+        if (d.batteryMah !in 1000..12000) problems += "аккумулятор ${d.batteryMah} мАч вне диапазона"
+        if (d.weightG !in 80..700) problems += "вес ${d.weightG} г вне диапазона"
+        if (d.thicknessMm !in 3.0..20.0) problems += "толщина ${d.thicknessMm} мм вне диапазона"
+        if (!Regex("\\d{3,5}x\\d{3,5}").matches(d.resolution)) problems += "разрешение «${d.resolution}» не распознано"
+        d.wiredW?.let { if (it < 0 || it > 300) problems += "зарядка $it Вт вне диапазона" }
+        d.launchPriceUsd?.let { if (it <= 0 || it > 5000) problems += "цена \$$it вне диапазона" }
+        return problems
+    }
+}

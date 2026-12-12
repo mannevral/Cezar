@@ -2,12 +2,21 @@ package com.devicebase.presentation
 
 import android.app.Application
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.devicebase.data.local.AppDatabase
 import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
 import com.devicebase.data.remote.SeedLoader
+import com.devicebase.data.source.CatalogMerger
+import com.devicebase.data.source.Normalizer
+import com.devicebase.data.source.RateLimiter
+import com.devicebase.data.source.SourceInfo
+import com.devicebase.data.source.SourceKind
+import com.devicebase.data.source.SourceResult
+import com.devicebase.data.source.Validator
+import com.devicebase.data.source.withRetry
 import com.devicebase.data.repository.DeviceRepository
 import com.devicebase.data.settings.AppSettings
 import com.devicebase.data.settings.SettingsRepository
@@ -35,6 +44,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 
 sealed interface LoadStatus {
     data object Loading : LoadStatus
@@ -49,6 +59,7 @@ data class UserBackup(
 )
 
 const val MAX_COMPARE = 5
+private const val TAG = "CezarDevices"
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -57,6 +68,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val repo = DeviceRepository(db.deviceDao(), db.userDao(), db.comparisonDao(), json)
     private val settingsRepo = SettingsRepository(app)
     private val remote = HttpCatalogSource(json)
+    private val rateLimiter = RateLimiter(2_000)
 
     val settings: StateFlow<AppSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -128,14 +140,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshing.value = true
             try {
-                val payload = remote.fetch(url)
+                val payload = withRetry { rateLimiter.acquire(); remote.fetch(url) }
                 if (payload.devices.isEmpty()) {
                     say("Источник ответил, но не прислал устройств")
                 } else {
-                    repo.upsertDevices(payload.devices)
-                    say("Каталог обновлён: ${payload.devices.size} устройств")
+                    say(ingest(payload, SourceKind.AGGREGATOR, "Удалённый каталог"))
+                    settingsRepo.setLastSync(System.currentTimeMillis())
                 }
             } catch (e: Exception) {
+                Log.w(TAG, "Синхронизация не удалась", e)
                 say("Не удалось обновить: ${e.message ?: "нет соединения"}. Показаны сохранённые данные.")
             } finally {
                 refreshing.value = false
@@ -151,11 +164,55 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         ?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл")
                 }
                 val payload = json.decodeFromString(CatalogPayload.serializer(), text)
-                repo.upsertDevices(payload.devices)
-                say("Импортировано устройств: ${payload.devices.size}")
+                say(ingest(payload, SourceKind.MANUAL, "Импорт из файла"))
             } catch (e: Exception) {
+                Log.w(TAG, "Импорт не удался", e)
                 say("Ошибка импорта: ${e.message ?: "неверный формат файла"}")
             }
+        }
+    }
+
+    /**
+     * Общий путь для любых внешних данных: нормализация → проверка → слияние с локальной базой по приоритету источников.
+     * Возвращает сообщение для пользователя.
+     */
+    private suspend fun ingest(payload: CatalogPayload, defaultKind: SourceKind, defaultName: String): String {
+        val kind = SourceKind.parse(payload.sourceKind, defaultKind)
+        val name = payload.sourceName.ifBlank { defaultName }
+        val id = payload.sourceId.ifBlank { name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }.ifBlank { "source" }
+        val date = payload.updatedAt.ifBlank { LocalDate.now().toString() }
+
+        val normalized = payload.devices.map { raw ->
+            val d = Normalizer.normalize(raw)
+            d.copy(sources = (d.sources + name).distinct(), updatedAt = d.updatedAt ?: date)
+        }
+        val (valid, rejected) = normalized.partition { d ->
+            val problems = Validator.validate(d)
+            if (problems.isNotEmpty()) Log.w(TAG, "Отклонено ${d.id}: ${problems.joinToString()}")
+            problems.isEmpty()
+        }
+
+        val current = devices.value
+        val currentById = current.associateBy { it.id }
+        val merged = withContext(Dispatchers.Default) {
+            CatalogMerger.merge(
+                listOf(
+                    SourceResult(SourceInfo("local", "Локальная база", SourceKind.LOCAL), current),
+                    SourceResult(SourceInfo(id, name, kind), valid)
+                )
+            )
+        }
+        merged.conflicts.forEach {
+            Log.i(TAG, "Расхождение ${it.deviceId}.${it.field}: оставлено ${it.keptValue} (${it.keptSource}), отброшено ${it.droppedValue} (${it.droppedSource})")
+        }
+        val changed = merged.devices.filter { it != currentById[it.id] }
+        if (changed.isNotEmpty()) repo.upsertDevices(changed)
+
+        return buildString {
+            append("Обновлено устройств: ${changed.size}")
+            if (rejected.isNotEmpty()) append(", отклонено при проверке: ${rejected.size}")
+            if (merged.conflicts.isNotEmpty()) append(", расхождений между источниками: ${merged.conflicts.size}")
+            if (changed.isEmpty() && rejected.isEmpty()) append(" — данные уже актуальны")
         }
     }
 

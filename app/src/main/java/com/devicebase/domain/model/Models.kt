@@ -44,7 +44,13 @@ data class Device(
     val os: String,
     val updateYears: Int? = null,
     val benchmarks: Map<String, String> = emptyMap(),
-    val notes: String? = null
+    val notes: String? = null,
+    /** Названия источников, из которых собраны данные. */
+    val sources: List<String> = emptyList(),
+    /** Дата последнего обновления данных об устройстве (ГГГГ-ММ-ДД). */
+    val updatedAt: String? = null,
+    /** Из какого источника пришло каждое поле: имя поля -> id источника. */
+    val fieldSources: Map<String, String> = emptyMap()
 ) {
     val fullName: String get() = "$brand $name"
     val maxRam: Int get() = ramGb.maxOrNull() ?: 0
@@ -88,6 +94,11 @@ data class SavedComparison(
 data class CatalogPayload(
     val version: Int = 1,
     val source: String = "",
+    /** Необязательные сведения об источнике: id, название, тип (OFFICIAL, MEASURED, AGGREGATOR, MANUAL), дата. */
+    val sourceId: String = "",
+    val sourceName: String = "",
+    val sourceKind: String = "",
+    val updatedAt: String = "",
     val devices: List<Device> = emptyList(),
     val socs: List<Soc> = emptyList()
 )

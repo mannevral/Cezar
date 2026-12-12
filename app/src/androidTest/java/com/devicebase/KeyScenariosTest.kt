@@ -18,7 +18,7 @@ class KeyScenariosTest {
 
     @Test
     fun homeScreenShowsSearchAndNavigation() {
-        rule.waitUntilAtLeastOneExists(hasText("DeviceBase"), 10_000)
+        rule.waitUntilAtLeastOneExists(hasText("ČEZAR Devices"), 10_000)
         rule.onNodeWithText("Модель, бренд, процессор…", substring = true).assertExists()
         rule.onNodeWithText("Каталог").assertExists()
     }
@@ -40,7 +40,7 @@ class KeyScenariosTest {
 
     @Test
     fun settingsOpensFromHome() {
-        rule.waitUntilAtLeastOneExists(hasText("DeviceBase"), 10_000)
+        rule.waitUntilAtLeastOneExists(hasText("ČEZAR Devices"), 10_000)
         rule.onNodeWithContentDescription("Настройки").performClick()
         rule.onNodeWithText("Внешний вид").assertExists()
     }
