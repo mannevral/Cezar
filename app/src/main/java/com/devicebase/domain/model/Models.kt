@@ -51,7 +51,15 @@ data class Device(
     /** Дата последнего обновления данных об устройстве (ГГГГ-ММ-ДД). */
     val updatedAt: String? = null,
     /** Из какого источника пришло каждое поле: имя поля -> id источника. */
-    val fieldSources: Map<String, String> = emptyMap()
+    val fieldSources: Map<String, String> = emptyMap(),
+    /** Текущая минимальная цена в магазинах, евро (Kimovil). */
+    val priceEur: Int? = null,
+    /** Медианная цена по найденным предложениям, евро. */
+    val priceMedianEur: Int? = null,
+    val priceOffers: Int? = null,
+    val priceUpdatedAt: String? = null,
+    /** История цены: дата (ГГГГ-ММ-ДД) -> медианная цена, евро. Накапливается при каждом обновлении каталога. */
+    val priceHistory: Map<String, Int> = emptyMap()
 ) {
     val fullName: String get() = "$brand $name"
     val maxRam: Int get() = ramGb.maxOrNull() ?: 0

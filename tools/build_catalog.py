@@ -12,13 +12,19 @@ Wikipedia и официальные страницы производителе�
   MAX_DEVICES   максимум устройств в каталоге, новейшие первыми (по умолчанию 15000)
   TECHAPI_ZIP   путь к уже скачанному архиву (для тестов)
   OUT           куда писать результат (по умолчанию site/catalog.json)
+  KIMOVIL_MAX   сколько новейших устройств опрашивать на Kimovil за один запуск (по умолчанию 1500, 0 — не опрашивать)
+  KIMOVIL_DELAY пауза между запросами к Kimovil, секунд (по умолчанию 1.0)
+  PREV_CATALOG_URL  адрес прошлой версии каталога: из неё переносится история цен
 Ничего не выдумывает: запись без обязательных данных пропускается, а не достраивается.
 """
 import json
 import os
 import re
 import sys
+import statistics
 import tempfile
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from datetime import date
@@ -26,6 +32,10 @@ from datetime import date
 ZIP_URL = "https://github.com/GetTechAPI/TechAPI/archive/HEAD.zip"
 MIN_YEAR = int(os.environ.get("MIN_YEAR", "2018"))
 MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "15000"))
+KIMOVIL_MAX = int(os.environ.get("KIMOVIL_MAX", "1500"))
+KIMOVIL_DELAY = float(os.environ.get("KIMOVIL_DELAY", "1.0"))
+PREV_URL = os.environ.get("PREV_CATALOG_URL", "https://mannevral.github.io/Cezar/catalog.json")
+UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 OUT = os.environ.get("OUT", "site/catalog.json")
 PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/([^/]+)\.json$")
 
@@ -178,6 +188,71 @@ def convert(rec, brand_slug, year, file_slug):
     return dev
 
 
+def previous_history():
+    """История цен из прошлого опубликованного каталога (если он есть)."""
+    try:
+        req = urllib.request.Request(PREV_URL, headers=UA)
+        with urllib.request.urlopen(req, timeout=120) as r:
+            prev = json.loads(r.read())
+        return {d["id"]: d.get("priceHistory") or {} for d in prev.get("devices", []) if isinstance(d, dict) and "id" in d}
+    except Exception as e:
+        print(f"Прошлый каталог недоступен ({e}); история цен начнётся с нуля.")
+        return {}
+
+
+def kimovil_prices(devices):
+    """
+    Цены из открытых JSON-адресов Kimovil (https://www.kimovil.com/_json/<slug>_prices_deals_slim.json,
+    описаны в их llms.txt). Один запрос в секунду, без обхода защиты: при 403/429 сбор цен останавливается.
+    Слаг берём из id устройства; если у Kimovil такого слага нет (404), цена просто не добавляется.
+    """
+    history = previous_history()
+    today = date.today().isoformat()
+    for d in devices:  # история переносится для всех, даже если цену сегодня не обновляли
+        if history.get(d["id"]):
+            d["priceHistory"] = history[d["id"]]
+    if KIMOVIL_MAX <= 0:
+        return
+    found = missing = blocked_in_row = 0
+    for d in devices[:KIMOVIL_MAX]:
+        url = f"https://www.kimovil.com/_json/{d['id']}_prices_deals_slim.json"
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=30) as r:
+                data = json.loads(r.read())
+            blocked_in_row = 0
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                blocked_in_row += 1
+                if blocked_in_row >= 3:
+                    print(f"Kimovil отвечает {e.code}. Останавливаю сбор цен, чтобы не нагружать сайт.")
+                    break
+            else:
+                missing += 1
+            time.sleep(KIMOVIL_DELAY)
+            continue
+        except Exception:
+            missing += 1
+            time.sleep(KIMOVIL_DELAY)
+            continue
+        prices = data.get("prices") if isinstance(data, dict) else None
+        rows = prices.values() if isinstance(prices, dict) else (prices or [])
+        eur = [float(p["eurPrice"]) for p in rows if isinstance(p, dict) and isinstance(p.get("eurPrice"), (int, float)) and p["eurPrice"] > 0]
+        if eur:
+            median = int(round(statistics.median(eur)))
+            d["priceEur"] = int(round(min(eur)))
+            d["priceMedianEur"] = median
+            d["priceOffers"] = len(eur)
+            d["priceUpdatedAt"] = today
+            hist = dict(d.get("priceHistory") or {})
+            hist[today] = median
+            d["priceHistory"] = dict(sorted(hist.items())[-52:])
+            found += 1
+        else:
+            missing += 1
+        time.sleep(KIMOVIL_DELAY)
+    print(f"Kimovil: цены найдены для {found}, не найдены для {missing}")
+
+
 def main():
     path = os.environ.get("TECHAPI_ZIP")
     if not path:
@@ -215,6 +290,8 @@ def main():
         print("ОШИБКА: ни одной подходящей записи. Формат данных источника мог измениться.", file=sys.stderr)
         sys.exit(1)
 
+    kimovil_prices(devices)
+
     payload = {
         "version": int(date.today().strftime("%Y%m%d")),
         "sourceId": "techapi",
@@ -222,7 +299,7 @@ def main():
         "sourceKind": "AGGREGATOR",
         "updatedAt": date.today().isoformat(),
         "source": "Data from TechAPI (https://github.com/GetTechAPI/TechAPI), CC-BY-SA 4.0. "
-                  "Записи собраны из Wikipedia и официальных страниц производителей. Поля без данных оставлены пустыми.",
+                  "Записи собраны из Wikipedia и официальных страниц производителей. Цены: Kimovil. Поля без данных оставлены пустыми.",
         "devices": devices,
         "socs": [],
     }

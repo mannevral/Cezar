@@ -255,6 +255,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                 }
             }
 
+            if (d.priceEur != null) item { PriceCard(d) }
             item { SourcesCard(d) }
 
             if (d.notes != null) {
@@ -396,6 +397,49 @@ private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
             title = { Text(p.category.label) },
             text = { Text(p.method) }
         )
+    }
+}
+
+@Composable
+private fun PriceCard(d: Device) {
+    val pad = LocalPad.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Цена в магазинах", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Text("От ${d.priceEur} €", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(
+                buildString {
+                    d.priceMedianEur?.let { append("Медиана: $it €") }
+                    d.priceOffers?.let { append(" · предложений: $it") }
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                "Данные Kimovil на ${d.priceUpdatedAt ?: NO_DATA}. Цены меняются, проверяйте в магазине.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val history = d.priceHistory.entries.sortedBy { it.key }
+            if (history.size >= 2) {
+                Spacer(Modifier.height(8.dp))
+                Text("История цены (медиана)", style = MaterialTheme.typography.labelLarge)
+                history.takeLast(8).forEach { (date, eur) ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                        Text(date, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text("$eur €", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
+                    }
+                }
+            } else {
+                Text(
+                    "История цены начнёт накапливаться при следующих обновлениях каталога.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
     }
 }
 
