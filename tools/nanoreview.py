@@ -25,7 +25,7 @@ import urllib.robotparser
 BASE = "https://nanoreview.net"
 UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 DELAY = float(os.environ.get("NANO_DELAY", "1.5"))
-PER_BRAND = int(os.environ.get("NANO_PER_BRAND", "40"))
+PER_BRAND = int(os.environ.get("NANO_PER_BRAND", "100"))
 BRANDS = [b.strip() for b in os.environ.get(
     "NANO_BRANDS",
     "apple,samsung,google,xiaomi,redmi,poco,oneplus,vivo,iqoo,oppo,realme,honor,huawei,motorola,nothing,"
@@ -74,7 +74,7 @@ def parse_phone(text, brand_slug, slug):
     res = first(r"(\d{3,4})\s*[x×]\s*(\d{3,4})", text)
     hz = f(r"refresh rate[^0-9]{0,25}(\d{2,3})\s*Hz")
     mah = f(r"(\d{4,5})\s*mAh")
-    weight = f(r"weight[^0-9]{0,15}(\d{2,3}(?:\.\d)?)\s*g\b")
+    weight = f(r"weight[^0-9]{0,15}(\d{2,3}(?:\.\d+)?)\s*(?:g|grams)\b")
     dims = first(r"(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{1,2}(?:\.\d+)?)\s*mm", text)
     missing = [n for n, v in (("size", size), ("resolution", res), ("battery", mah), ("weight", weight)) if not v]
     year = f(r"(?:announced|released?|release date)[^\n]{0,60}?(20[012]\d)") or f(r"\b(20[12]\d)\b")
@@ -121,7 +121,7 @@ def parse_phone(text, brand_slug, slug):
         "ramGb": sorted(rams), "storageGb": sorted(stores),
         "batteryMah": int(mah), "cameras": cams,
         "weightG": int(round(float(weight))),
-        "sources": ["NanoReview"], "updatedAt": time.strftime("%Y-%m-%d"),
+        "os": "Нет данных", "sources": ["NanoReview"], "updatedAt": time.strftime("%Y-%m-%d"),
     }
     if main_mp:
         dev["mainCameraMp"] = main_mp
