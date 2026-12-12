@@ -511,7 +511,7 @@ private fun SizesTab(devices: List<Device>) {
     // 1 мм в dp: физические пиксели на мм делим на плотность.
     val dpPerMm = (xdpi / 25.4f) / density
     val sized = devices.filter { it.heightMm != null && it.widthMm != null }
-    val maxT = devices.maxOf { it.thicknessMm }
+    val maxT = devices.mapNotNull { it.thicknessMm }.maxOrNull() ?: 1.0
     val maxW = devices.maxOf { it.weightG }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
@@ -548,8 +548,8 @@ private fun SizesTab(devices: List<Device>) {
         items(devices) { d ->
             Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(d.name, Modifier.width(110.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
-                Box(Modifier.weight(1f)) { ValueBar((d.thicknessMm / maxT).toFloat()) }
-                Text("  ${d.thicknessMm.fmt(2)} мм", Modifier.width(80.dp), style = MaterialTheme.typography.bodySmall)
+                Box(Modifier.weight(1f)) { ValueBar(((d.thicknessMm ?: 0.0) / maxT).toFloat()) }
+                Text(d.thicknessMm?.let { "  ${it.fmt(2)} мм" } ?: "  Нет данных", Modifier.width(80.dp), style = MaterialTheme.typography.bodySmall)
             }
         }
         item { SectionTitle("Вес") }
@@ -563,7 +563,7 @@ private fun SizesTab(devices: List<Device>) {
         item { SectionTitle("Экраны") }
         items(devices) { d ->
             Text(
-                "${d.fullName}: ${d.displayInches.fmt(2)}″, ${d.resolution.replace("x", "×")}, ${d.refreshHz} Гц, ${d.panel}",
+                "${d.fullName}: ${d.displayInches.fmt(2)}″, ${d.resolution.replace("x", "×")}, ${d.refreshHz?.let { "$it Гц" } ?: "Нет данных"}, ${d.panel}",
                 Modifier.padding(horizontal = pad, vertical = 3.dp), style = MaterialTheme.typography.bodySmall
             )
         }

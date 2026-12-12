@@ -9,7 +9,7 @@ Wikipedia и официальные страницы производителе�
 
 Переменные окружения:
   MIN_YEAR      самый ранний год выпуска (по умолчанию 2018)
-  MAX_DEVICES   максимум устройств в каталоге, новейшие первыми (по умолчанию 15000)
+  MAX_DEVICES   максимум устройств в каталоге, новейшие первыми (по умолчанию 8000)
   TECHAPI_ZIP   путь к уже скачанному архиву (для тестов)
   OUT           куда писать результат (по умолчанию site/catalog.json)
   KIMOVIL_MAX   сколько новейших устройств опрашивать на Kimovil за один запуск (по умолчанию 1500, 0 — не опрашивать)
@@ -31,13 +31,14 @@ from datetime import date
 
 ZIP_URL = "https://github.com/GetTechAPI/TechAPI/archive/HEAD.zip"
 MIN_YEAR = int(os.environ.get("MIN_YEAR", "2018"))
-MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "15000"))
+MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "8000"))
 KIMOVIL_MAX = int(os.environ.get("KIMOVIL_MAX", "1500"))
 KIMOVIL_DELAY = float(os.environ.get("KIMOVIL_DELAY", "1.0"))
 PREV_URL = os.environ.get("PREV_CATALOG_URL", "https://mannevral.github.io/Cezar/catalog.json")
 UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 OUT = os.environ.get("OUT", "site/catalog.json")
 MISSING = {}
+SAMPLES = []
 PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/([^/]+)\.json$")
 
 BRAND_NAMES = {
@@ -135,22 +136,72 @@ def cameras(rec):
     return out, main_mp
 
 
+def flatten(d, prefix=""):
+    """Вложенный словарь -> {'a.b.c': значение} (ключи в нижнем регистре). Не зависит от точной схемы источника."""
+    out = {}
+    if isinstance(d, dict):
+        for k, v in d.items():
+            key = f"{prefix}.{k}".lower() if prefix else str(k).lower()
+            if isinstance(v, dict):
+                out.update(flatten(v, key))
+            else:
+                out[key] = v
+    return out
+
+
+def find_num(flat, pattern):
+    rx = re.compile(pattern)
+    for k, v in flat.items():
+        if rx.search(k):
+            if isinstance(v, list):
+                nums = [x for x in (num(i) for i in v) if x]
+                if nums:
+                    return max(nums)
+            n = num(v)
+            if n:
+                return n
+    return None
+
+
+def find_str(flat, pattern):
+    rx = re.compile(pattern)
+    for k, v in flat.items():
+        if rx.search(k) and isinstance(v, str) and v.strip():
+            return v
+    return None
+
+
 def convert(rec, brand_slug, year, file_slug):
     """Возвращает словарь устройства в формате приложения или None, если данных недостаточно."""
-    disp = rec.get("display") or {}
-    dims = rec.get("dimensions") or {}
-    size = num(disp.get("size_inch"))
-    res = disp.get("resolution")
-    hz = num(disp.get("refresh_hz"))
-    mah = num(rec.get("battery_mah"))
-    weight = num(rec.get("weight_g"))
-    thick = num(dims.get("depth_mm"))
+    flat = flatten(rec)
+    disp = rec.get("display") if isinstance(rec.get("display"), dict) else {}
+    dims = rec.get("dimensions") if isinstance(rec.get("dimensions"), dict) else {}
+    size = num(disp.get("size_inch")) or find_num(flat, r"(display|screen).*(size|inch|diagonal)|^(size_inch|screen_size)")
+    res = disp.get("resolution") if isinstance(disp.get("resolution"), str) else find_str(flat, r"resolution")
+    hz = num(disp.get("refresh_hz")) or find_num(flat, r"refresh")
+    mah = num(rec.get("battery_mah")) or find_num(flat, r"battery.*(mah|capacity)|^(mah|capacity_mah)")
+    weight = num(rec.get("weight_g")) or find_num(flat, r"weight")
+    thick = num(dims.get("depth_mm")) or find_num(flat, r"(depth|thick)")
+    h_mm = num(dims.get("height_mm")) or find_num(flat, r"height")
+    w_mm = num(dims.get("width_mm")) or find_num(flat, r"(^|\.)width")
+    if not thick or not h_mm:
+        text_dims = find_str(flat, r"dimension")
+        m3 = re.search(r"(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{1,2}(?:\.\d+)?)", text_dims or "")
+        if m3:
+            h_mm = h_mm or float(m3.group(1)); w_mm = w_mm or float(m3.group(2)); thick = thick or float(m3.group(3))
+    # Обязательно только то, без чего устройство не имеет смысла. Частота экрана и толщина могут быть неизвестны.
     missing = [n for n, v in (("размер экрана", size), ("разрешение", res if isinstance(res, str) else None),
-                              ("частота экрана", hz), ("аккумулятор", mah), ("вес", weight), ("толщина", thick)) if not v]
+                              ("аккумулятор", mah), ("вес", weight)) if not v]
     if missing:
         for n in missing:
             MISSING[n] = MISSING.get(n, 0) + 1
         return None
+    if not hz:
+        MISSING["(не обязательно) частота экрана"] = MISSING.get("(не обязательно) частота экрана", 0) + 1
+    if not thick:
+        MISSING["(не обязательно) толщина"] = MISSING.get("(не обязательно) толщина", 0) + 1
+        if len(SAMPLES) < 2:
+            SAMPLES.append(sorted(flat.keys())[:60])
     m = re.search(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", res)
     if not m:
         return None
@@ -185,27 +236,29 @@ def convert(rec, brand_slug, year, file_slug):
         "soc": soc or "Нет данных",
         "displayInches": size,
         "resolution": f"{max(int(m.group(1)), int(m.group(2)))}x{min(int(m.group(1)), int(m.group(2)))}",
-        "refreshHz": int(hz),
         "panel": disp.get("type") or "Нет данных",
         "ramGb": int_list(rec.get("ram_gb")),
         "storageGb": int_list(rec.get("storage_options_gb")),
         "batteryMah": int(mah),
         "cameras": cams,
-        "thicknessMm": thick,
         "weightG": int(round(weight)),
         "os": os_full,
         "sources": ["TechAPI (CC-BY-SA 4.0)"] + refs,
         "updatedAt": str(rec.get("updated_at") or "")[:10] or date.today().isoformat(),
     }
     dev["has5g"] = five_g
+    if hz:
+        dev["refreshHz"] = int(hz)
+    if thick:
+        dev["thicknessMm"] = thick
     for key, val in (
         ("launchPriceUsd", num(rec.get("msrp_usd"))),
         ("peakNits", num(disp.get("brightness_nits"))),
         ("wiredW", num(rec.get("charging_wired_w"))),
         ("wirelessW", num(rec.get("charging_wireless_w"))),
         ("mainCameraMp", main_mp),
-        ("heightMm", num(dims.get("height_mm"))),
-        ("widthMm", num(dims.get("width_mm"))),
+        ("heightMm", h_mm),
+        ("widthMm", w_mm),
     ):
         if val:
             dev[key] = int(val) if key in ("launchPriceUsd", "peakNits", "mainCameraMp") else val
@@ -312,6 +365,8 @@ def main():
                 continue
             seen.setdefault(dev["id"], dev)
 
+    if SAMPLES:
+        print("Образец названий полей у записей без толщины (для отладки): " + "; ".join(", ".join(x) for x in SAMPLES))
     if MISSING:
         print("Чего не хватило пропущенным записям (одна запись может быть в нескольких строках): "
               + ", ".join(f"{k}: {v}" for k, v in sorted(MISSING.items(), key=lambda kv: -kv[1])))

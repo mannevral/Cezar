@@ -13,7 +13,7 @@ object SearchEngine {
 
     private fun haystack(d: Device): String {
         val extra = buildString {
-            append(d.refreshHz).append("hz ")
+            append(d.refreshHz ?: "").append("hz ")
             append(d.batteryMah).append("mah ")
             d.ramGb.forEach { append(it).append("gb ") }
             d.storageGb.forEach { append(it).append("gb ") }
@@ -57,7 +57,7 @@ object CatalogLogic {
                 (f.maxPriceUsd == null || (d.launchPriceUsd != null && d.launchPriceUsd <= f.maxPriceUsd)) &&
                 (f.minInches == null || d.displayInches >= f.minInches) &&
                 (f.maxInches == null || d.displayInches <= f.maxInches) &&
-                (f.minRefreshHz == null || d.refreshHz >= f.minRefreshHz) &&
+                (f.minRefreshHz == null || (d.refreshHz ?: 0) >= f.minRefreshHz) &&
                 (f.minRamGb == null || d.maxRam >= f.minRamGb) &&
                 (f.minStorageGb == null || d.maxStorage >= f.minStorageGb) &&
                 (f.minBatteryMah == null || d.batteryMah >= f.minBatteryMah) &&

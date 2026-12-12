@@ -63,7 +63,7 @@ object Specs {
             { d, c -> c.scoring.pixelsPerInch(d)?.let { "${it.fmt(0)} ppi" } ?: NO_DATA }),
         Spec("Частота обновления", Category.DISPLAY,
             "Сколько раз в секунду обновляется картинка. 120 Гц делает прокрутку и анимации заметно плавнее, чем 60 Гц.",
-            Direction.HIGHER, { d, _ -> d.refreshHz.toDouble() }, { d, _ -> "${d.refreshHz} Гц" }),
+            Direction.HIGHER, { d, _ -> d.refreshHz?.toDouble() }, { d, _ -> d.refreshHz?.let { "$it Гц" } ?: NO_DATA }),
         Spec("Тип матрицы", Category.DISPLAY,
             "Технология экрана. OLED/AMOLED — глубокий чёрный и контраст; LTPO — переменная частота для экономии заряда; IPS — классическая ЖК-матрица.",
             Direction.NONE, { _, _ -> null }, { d, _ -> d.panel }),

@@ -36,6 +36,10 @@ BRAND_NAMES = {"oneplus": "OnePlus", "poco": "POCO", "hmd": "HMD", "zte": "ZTE",
                "nubia": "nubia", "cat": "CAT", "itel": "itel"}
 
 
+MISSING = {}
+SAMPLE = []
+
+
 class Blocked(Exception):
     pass
 
@@ -72,13 +76,20 @@ def parse_phone(text, brand_slug, slug):
     mah = f(r"(\d{4,5})\s*mAh")
     weight = f(r"weight[^0-9]{0,15}(\d{2,3}(?:\.\d)?)\s*g\b")
     dims = first(r"(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{1,2}(?:\.\d+)?)\s*mm", text)
-    if not (size and res and hz and mah and weight and dims):
-        return None
+    missing = [n for n, v in (("size", size), ("resolution", res), ("battery", mah), ("weight", weight)) if not v]
     year = f(r"(?:announced|released?|release date)[^\n]{0,60}?(20[012]\d)") or f(r"\b(20[12]\d)\b")
     if not year:
+        missing.append("year")
+    if missing:
+        for n in missing:
+            MISSING[n] = MISSING.get(n, 0) + 1
+        if not SAMPLE:
+            SAMPLE.append(f"{slug}: не найдено {missing}; начало текста страницы: " + text[:700].replace("\n", " | "))
         return None
-    h, w, t = (float(dims.group(i)) for i in (1, 2, 3))
-    height, width = max(h, w), min(h, w)
+    height = width = t = None
+    if dims:
+        h, w, t = (float(dims.group(i)) for i in (1, 2, 3))
+        height, width = max(h, w), min(h, w)
     a, b = int(res.group(1)), int(res.group(2))
 
     title = first(r"^(.{2,60}?)(?:\s+(?:specs|specifications|review)\b.*)?$", text.split("\n", 1)[0])
@@ -106,15 +117,18 @@ def parse_phone(text, brand_slug, slug):
         "soc": soc.strip() if soc else "Нет данных",
         "displayInches": float(size),
         "resolution": f"{max(a, b)}x{min(a, b)}",
-        "refreshHz": int(hz),
         "panel": (f(r"\"\s*(AMOLED|OLED|LTPO[^\n,]{0,10}|Super AMOLED|IPS LCD|LCD|IPS)") or "Нет данных"),
         "ramGb": sorted(rams), "storageGb": sorted(stores),
         "batteryMah": int(mah), "cameras": cams,
-        "heightMm": height, "widthMm": width, "thicknessMm": t, "weightG": int(round(float(weight))),
+        "weightG": int(round(float(weight))),
         "sources": ["NanoReview"], "updatedAt": time.strftime("%Y-%m-%d"),
     }
     if main_mp:
         dev["mainCameraMp"] = main_mp
+    if hz:
+        dev["refreshHz"] = int(hz)
+    if t:
+        dev["thicknessMm"], dev["heightMm"], dev["widthMm"] = t, height, width
     for key, pat, conv in (
         ("wiredW", r"wired[^0-9\n]{0,20}(\d{2,3})\s*W", float),
         ("wirelessW", r"wireless[^0-9\n]{0,20}(\d{1,3})\s*W", float),
@@ -201,6 +215,10 @@ def collect(log=print):
                 time.sleep(DELAY)
     except Blocked as e:
         log(f"NanoReview отвечает {e}. Останавливаю сбор, чтобы не нагружать сайт.")
+    if MISSING:
+        log("NanoReview: чего не нашлось на непрошедших страницах: " + ", ".join(f"{k}: {v}" for k, v in MISSING.items()))
+    if SAMPLE:
+        log("NanoReview, пример непрошедшей страницы: " + SAMPLE[0])
     log(f"NanoReview: страниц обработано {tried}, устройств получено {len(out)}, не разобрано {fail}")
     if tried >= 20 and len(out) < tried * 0.2:
         log("ВНИМАНИЕ: разобрано меньше 20% страниц, формат страниц, вероятно, отличается от ожидаемого (tools/nanoreview.py).")

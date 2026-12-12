@@ -22,7 +22,8 @@ data class Device(
     val soc: String,
     val displayInches: Double,
     val resolution: String,
-    val refreshHz: Int,
+    /** null — в источнике не указано. */
+    val refreshHz: Int? = null,
     val panel: String,
     val peakNits: Int? = null,
     val ramGb: List<Int>,
@@ -34,7 +35,8 @@ data class Device(
     val mainCameraMp: Int? = null,
     val heightMm: Double? = null,
     val widthMm: Double? = null,
-    val thicknessMm: Double,
+    /** null — в источнике не указано. */
+    val thicknessMm: Double? = null,
     val weightG: Int,
     val ip: String? = null,
     val frame: String? = null,

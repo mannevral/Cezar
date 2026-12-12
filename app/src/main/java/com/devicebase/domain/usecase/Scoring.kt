@@ -70,7 +70,7 @@ class Scoring(private val socs: Map<String, Soc>) {
         Category.DISPLAY -> {
             val ppi = pixelsPerInch(d)
             val oled = if (d.panel.contains("OLED", ignoreCase = true)) 15.0 else 0.0
-            frac(d.refreshHz.toDouble(), 144.0) * 30 +
+            (d.refreshHz?.let { frac(it.toDouble(), 144.0) * 30 } ?: 0.0) +
                 (d.peakNits?.let { frac(it.toDouble(), 4500.0) * 30 } ?: 0.0) +
                 (ppi?.let { frac(it, 500.0) * 25 } ?: 0.0) + oled
         }
@@ -118,7 +118,7 @@ class Scoring(private val socs: Map<String, Soc>) {
                 ip.startsWith("IP6") || ip.startsWith("IP5") -> 20.0
                 else -> 0.0
             }
-            ipPart + frac(230.0 - d.weightG, 100.0) * 30 + frac(9.5 - d.thicknessMm, 2.5) * 30
+            ipPart + frac(230.0 - d.weightG, 100.0) * 30 + (d.thicknessMm?.let { frac(9.5 - it, 2.5) * 30 } ?: 15.0)
         }
         Category.SOFTWARE -> d.updateYears?.let { frac(it.toDouble(), 7.0) * 100 }
     }
@@ -161,7 +161,7 @@ class Scoring(private val socs: Map<String, Soc>) {
         frac(230.0 - d.weightG, 100.0) * 50 + frac(7.0 - d.displayInches, 1.5) * 50
 
     fun gaming(d: Device): Double? =
-        score(d, Category.PERFORMANCE)?.let { it * 0.7 + frac(d.refreshHz.toDouble(), 144.0) * 30 }
+        score(d, Category.PERFORMANCE)?.let { it * 0.7 + (d.refreshHz?.let { hz -> frac(hz.toDouble(), 144.0) * 30 } ?: 0.0) }
 
     /** Баллы общего рейтинга на каждые 100 долларов стартовой цены. */
     fun value(d: Device): Double? {

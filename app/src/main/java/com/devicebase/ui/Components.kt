@@ -144,7 +144,7 @@ fun DeviceRow(
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "${d.year} · ${d.displayInches.fmt(2)}″ · ${d.refreshHz} Гц · ${d.batteryMah} мАч",
+                    "${d.year} · ${d.displayInches.fmt(2)}″ · ${d.refreshHz?.let { "$it Гц · " } ?: ""}${d.batteryMah} мАч",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(

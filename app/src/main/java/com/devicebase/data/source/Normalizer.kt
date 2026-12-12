@@ -75,10 +75,10 @@ object Validator {
         if (d.brand.isBlank() || d.name.isBlank()) problems += "нет бренда или названия"
         if (d.year !in 2005..(currentYear + 1)) problems += "год ${d.year} вне диапазона"
         if (d.displayInches !in 3.0..11.5) problems += "диагональ ${d.displayInches}″ вне диапазона"
-        if (d.refreshHz !in 30..250) problems += "частота ${d.refreshHz} Гц вне диапазона"
+        d.refreshHz?.let { if (it !in 30..250) problems += "частота $it Гц вне диапазона" }
         if (d.batteryMah !in 1000..12000) problems += "аккумулятор ${d.batteryMah} мАч вне диапазона"
         if (d.weightG !in 80..800) problems += "вес ${d.weightG} г вне диапазона"
-        if (d.thicknessMm !in 1.0..25.0) problems += "толщина ${d.thicknessMm} мм вне диапазона"
+        d.thicknessMm?.let { if (it !in 1.0..25.0) problems += "толщина $it мм вне диапазона" }
         if (!Regex("\\d{3,5}x\\d{3,5}").matches(d.resolution)) problems += "разрешение «${d.resolution}» не распознано"
         d.wiredW?.let { if (it < 0 || it > 300) problems += "зарядка $it Вт вне диапазона" }
         d.launchPriceUsd?.let { if (it <= 0 || it > 5000) problems += "цена \$$it вне диапазона" }
