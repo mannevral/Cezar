@@ -290,6 +290,42 @@ def main():
         print("ОШИБКА: ни одной подходящей записи. Формат данных источника мог измениться.", file=sys.stderr)
         sys.exit(1)
 
+    # NanoReview: новинки, которых нет в TechAPI, плюс бенчмарки. Для уже известных устройств только дополняем пустые поля.
+    if os.environ.get("NANO_ENABLED", "1") == "1":
+        try:
+            sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+            import nanoreview
+            by_id = {d["id"]: d for d in devices}
+            added = 0
+            for nd in nanoreview.collect():
+                cur = by_id.get(nd["id"])
+                if cur is None:
+                    devices.append(nd)
+                    by_id[nd["id"]] = nd
+                    added += 1
+                    continue
+                for k, v in nd.items():
+                    if k in ("sources", "updatedAt", "id"):
+                        continue
+                    if cur.get(k) in (None, "", [], "Нет данных"):
+                        cur[k] = v
+                    elif k in ("antutu", "geekbenchSingle", "geekbenchMulti"):
+                        cur[k] = v
+                cur["sources"] = list(dict.fromkeys(cur.get("sources", []) + ["NanoReview"]))
+            print(f"NanoReview: добавлено новых устройств {added}")
+            devices.sort(key=lambda d: (-d["year"], d["brand"], d["name"]))
+            devices = devices[:MAX_DEVICES]
+        except Exception as e:  # сбор данных NanoReview не должен ронять всю сборку
+            print(f"NanoReview пропущен из-за ошибки: {e}")
+
+    # Ручные дополнения: новинки, которых ещё нет в TechAPI. Файл tools/manual_devices.json — список устройств в формате приложения.
+    manual_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_devices.json")
+    if os.path.exists(manual_path):
+        with open(manual_path, encoding="utf-8") as f:
+            have = {d["id"] for d in devices}
+            extra = [d for d in json.load(f) if d.get("id") not in have]
+        devices = extra + devices
+        print(f"Ручных дополнений: {len(extra)}")
     kimovil_prices(devices)
 
     payload = {

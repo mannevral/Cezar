@@ -72,7 +72,8 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
 
     var showFilters by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
-    val brands = remember(devices) { devices.map { it.brand }.distinct().sorted() }
+    val brands = remember(devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val years = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2018..m).toList() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         OutlinedTextField(
@@ -89,21 +90,6 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
             singleLine = true,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
         )
-        LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = pad),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(brands) { brand ->
-                FilterChip(
-                    selected = brand in filter.brands,
-                    onClick = {
-                        val b = if (brand in filter.brands) filter.brands - brand else filter.brands + brand
-                        vm.filter.value = filter.copy(brands = b)
-                    },
-                    label = { Text(brand) }
-                )
-            }
-        }
         Row(
             Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -171,6 +157,8 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
         ) {
             FilterSheet(
                 filter = filter,
+                brands = brands,
+                years = years,
                 count = list.size,
                 onChange = { vm.filter.value = it },
                 onClose = { showFilters = false }
@@ -188,7 +176,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 }
 
 @Composable
-fun FilterSheet(filter: CatalogFilter, count: Int, onChange: (CatalogFilter) -> Unit, onClose: () -> Unit) {
+fun FilterSheet(filter: CatalogFilter, brands: List<String>, years: List<Int>, count: Int, onChange: (CatalogFilter) -> Unit, onClose: () -> Unit) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Фильтры", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -196,7 +184,8 @@ fun FilterSheet(filter: CatalogFilter, count: Int, onChange: (CatalogFilter) -> 
         }
         ChoiceRow("Цена при выпуске, до", listOf("Любая" to null, "\$300" to 300, "\$500" to 500, "\$800" to 800, "\$1000" to 1000),
             filter.maxPriceUsd) { onChange(filter.copy(maxPriceUsd = it)) }
-        ChoiceRow("Год выпуска, от", listOf("Любой" to null, "2022" to 2022, "2023" to 2023, "2024" to 2024, "2025" to 2025),
+        BrandPicker("Производитель", brands, filter.brands) { onChange(filter.copy(brands = it)) }
+        ChoiceRow("Год выпуска, от", listOf<Pair<String, Int?>>("Любой" to null) + years.map { it.toString() to it },
             filter.yearFrom) { onChange(filter.copy(yearFrom = it)) }
         ChoiceRow(
             "Диагональ",

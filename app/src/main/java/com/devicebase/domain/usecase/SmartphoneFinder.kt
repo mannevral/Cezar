@@ -53,7 +53,30 @@ object SmartphoneFinder {
                 d.maxStorage >= criteria.minStorageGb &&
                 (criteria.budgetUsd == null || d.launchPriceUsd == null || d.launchPriceUsd <= criteria.budgetUsd)
         }
-        val totalWeight = Focus.values().sumOf { (criteria.weights[it] ?: 0f).toDouble() }
+        // Вес критерия возводим в квадрат, чтобы сдвиг ползунка заметно менял выдачу.
+        fun w2(f: Focus): Double = (criteria.weights[f] ?: 0f).toDouble().let { it * it }
+        val totalWeight = Focus.values().sumOf { w2(it) }
+        // Абсолютный балл у похожих флагманов почти одинаков, поэтому половина оценки — место среди кандидатов (перцентиль).
+        val sorted: Map<Focus, DoubleArray> = Focus.values().associateWith { f ->
+            DoubleArray(candidates.size) { i -> focusScore(candidates[i], f, scoring) }.also { it.sort() }
+        }
+        fun lowerBound(a: DoubleArray, x: Double): Int {
+            var lo = 0; var hi = a.size
+            while (lo < hi) { val m = (lo + hi) ushr 1; if (a[m] < x) lo = m + 1 else hi = m }
+            return lo
+        }
+        fun upperBound(a: DoubleArray, x: Double): Int {
+            var lo = 0; var hi = a.size
+            while (lo < hi) { val m = (lo + hi) ushr 1; if (a[m] <= x) lo = m + 1 else hi = m }
+            return lo
+        }
+        fun percentile(f: Focus, s: Double): Double {
+            val all = sorted.getValue(f)
+            if (all.size < 2) return s
+            val below = lowerBound(all, s)
+            val equal = upperBound(all, s) - below
+            return (below + 0.5 * equal) / all.size * 100.0
+        }
 
         return candidates.map { d ->
             val met = mutableListOf<String>()
@@ -64,7 +87,8 @@ object SmartphoneFinder {
             for (f in Focus.values()) {
                 val w = (criteria.weights[f] ?: 0f)
                 val s = focusScore(d, f, scoring)
-                weighted += if (totalWeight > 0) s * w / totalWeight else s / Focus.values().size
+                val blended = 0.5 * s + 0.5 * percentile(f, s)
+                weighted += if (totalWeight > 0) blended * w2(f) / totalWeight else blended / Focus.values().size
                 if (w >= MIN_WEIGHT) {
                     if (s >= STRONG) met += "${f.label}: ${s.toInt()}/100"
                     else if (s < WEAK) unmet += "${f.label}: только ${s.toInt()}/100"

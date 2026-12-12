@@ -52,6 +52,9 @@ data class Device(
     val updatedAt: String? = null,
     /** Из какого источника пришло каждое поле: имя поля -> id источника. */
     val fieldSources: Map<String, String> = emptyMap(),
+    val antutu: Int? = null,
+    val geekbenchSingle: Int? = null,
+    val geekbenchMulti: Int? = null,
     /** Текущая минимальная цена в магазинах, евро (Kimovil). */
     val priceEur: Int? = null,
     /** Медианная цена по найденным предложениям, евро. */
@@ -61,7 +64,8 @@ data class Device(
     /** История цены: дата (ГГГГ-ММ-ДД) -> медианная цена, евро. Накапливается при каждом обновлении каталога. */
     val priceHistory: Map<String, Int> = emptyMap()
 ) {
-    val fullName: String get() = "$brand $name"
+    val fullName: String
+        get() = if (name.startsWith(brand, ignoreCase = true)) name else "$brand $name"
     val maxRam: Int get() = ramGb.maxOrNull() ?: 0
     val maxStorage: Int get() = storageGb.maxOrNull() ?: 0
     val isIos: Boolean get() = os.startsWith("iOS")

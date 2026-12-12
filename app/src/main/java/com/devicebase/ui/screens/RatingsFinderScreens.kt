@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -95,7 +96,8 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
         if (ascending) scored.sortedBy { it.second } else scored.sortedByDescending { it.second }
     }
     val maxValue = ranked.maxOfOrNull { it.second } ?: 1.0
-    val allBrands = remember(devices) { devices.map { it.brand }.distinct().sorted() }
+    val allBrands = remember(devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val yearOptions = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2018..m).toList() }
     val filtersActive = brands.isNotEmpty() || yearFrom != null || minPrice != null || maxPrice != null
 
     // Один прокручиваемый список: фильтры больше не вытесняют рейтинг с экрана.
@@ -148,8 +150,8 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    MultiChoiceRow("Производитель", allBrands, brands) { brands = it }
-                    ChoiceRow("Год выпуска, от", listOf("Любой" to null, "2022" to 2022, "2023" to 2023, "2024" to 2024, "2025" to 2025), yearFrom) {
+                    BrandPicker("Производитель", allBrands, brands) { brands = it }
+                    ChoiceRow("Год выпуска, от", listOf<Pair<String, Int?>>("Любой" to null) + yearOptions.map { it.toString() to it }, yearFrom) {
                         yearFrom = it
                     }
                     if (filtersActive) {
@@ -246,13 +248,13 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
     val results = remember(devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
         SmartphoneFinder.find(devices, criteria, scoring).take(10)
     }
-    val allBrands = remember(devices) { devices.map { it.brand }.distinct().sorted() }
+    val allBrands = remember(devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Подбор смартфона", nav)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-            item {
-                Column(Modifier.padding(horizontal = pad)) {
+        // Критерии и результаты на одном экране: двигаете ползунок — рекомендации ниже меняются сразу.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+            Column(Modifier.padding(horizontal = pad)) {
                     Text("Что для вас важно?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
                         "Двигайте ползунки: чем правее, тем важнее критерий.",
@@ -286,9 +288,11 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
                     }
                     ChoiceRow("Минимум оперативной памяти", listOf("Любая" to null, "8 ГБ" to 8, "12 ГБ" to 12, "16 ГБ" to 16), minRam) { minRam = it }
                     ChoiceRow("Минимум накопителя", listOf("Любой" to null, "256 ГБ" to 256, "512 ГБ" to 512, "1 ТБ" to 1024), minStorage) { minStorage = it }
-                    MultiChoiceRow("Производители (пусто — любые)", allBrands, brands) { brands = it }
+                    BrandPicker("Производители (пусто — любые)", allBrands, brands) { brands = it }
                 }
-            }
+        }
+        androidx.compose.material3.HorizontalDivider()
+        LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
             item {
                 Text(
                     "Рекомендации (${results.size})", Modifier.padding(horizontal = pad, vertical = 12.dp),

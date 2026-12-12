@@ -255,6 +255,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                 }
             }
 
+            if (d.antutu != null || d.geekbenchSingle != null) item { BenchmarkCard(d) }
             if (d.priceEur != null) item { PriceCard(d) }
             item { SourcesCard(d) }
 
@@ -397,6 +398,28 @@ private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
             title = { Text(p.category.label) },
             text = { Text(p.method) }
         )
+    }
+}
+
+@Composable
+private fun BenchmarkCard(d: Device) {
+    val pad = LocalPad.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Бенчмарки", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            d.antutu?.let { Text("AnTuTu: $it", style = MaterialTheme.typography.bodyLarge) }
+            d.geekbenchSingle?.let { Text("Geekbench 6, одно ядро: $it", style = MaterialTheme.typography.bodyLarge) }
+            d.geekbenchMulti?.let { Text("Geekbench 6, все ядра: $it", style = MaterialTheme.typography.bodyLarge) }
+            Text(
+                "Данные NanoReview. Это результаты чужих тестов, а не измерения приложения.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 

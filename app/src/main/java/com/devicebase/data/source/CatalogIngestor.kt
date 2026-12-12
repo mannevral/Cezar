@@ -33,9 +33,13 @@ object CatalogIngestor {
             val d = Normalizer.normalize(raw)
             d.copy(sources = (d.sources + name).distinct(), updatedAt = d.updatedAt ?: date)
         }
+        val reasons = mutableListOf<String>()
         val (valid, rejected) = normalized.partition { d ->
             val problems = Validator.validate(d)
-            if (problems.isNotEmpty()) Log.w(TAG, "Отклонено ${d.id}: ${problems.joinToString()}")
+            if (problems.isNotEmpty()) {
+                Log.w(TAG, "Отклонено ${d.id}: ${problems.joinToString()}")
+                if (reasons.size < 2) reasons += "${d.id}: ${problems.joinToString()}"
+            }
             problems.isEmpty()
         }
 
@@ -56,7 +60,8 @@ object CatalogIngestor {
 
         return buildString {
             append("Обновлено устройств: ${changed.size}")
-            if (rejected.isNotEmpty()) append(", отклонено при проверке: ${rejected.size}")
+            if (rejected.isNotEmpty()) append(", отклонено при проверке: ${rejected.size} (${reasons.joinToString("; ")})")
+            append(". В файле было устройств: ${payload.devices.size}")
             if (merged.conflicts.isNotEmpty()) append(", расхождений между источниками: ${merged.conflicts.size}")
             if (changed.isEmpty() && rejected.isEmpty()) append(" — данные уже актуальны")
         }

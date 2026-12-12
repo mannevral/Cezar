@@ -163,7 +163,15 @@ private fun AppScaffold(vm: MainViewModel) {
                             selected = currentRoute == dest.route,
                             onClick = { nav.goTop(dest.route) },
                             icon = { Icon(dest.icon, contentDescription = dest.label) },
-                            label = { Text(dest.label) }
+                            label = {
+                                Text(
+                                    dest.label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                                    fontSize = 11.sp
+                                )
+                            }
                         )
                     }
                 }

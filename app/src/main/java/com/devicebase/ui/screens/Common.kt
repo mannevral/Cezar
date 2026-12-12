@@ -1,5 +1,8 @@
 package com.devicebase.ui.screens
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,3 +115,46 @@ fun BackTopBar(title: String, nav: NavHostController, actions: @Composable andro
 
 @Composable
 fun screenPad() = LocalPad.current
+
+
+/** Выбор производителей из длинного списка: поиск + несколько подсказок вместо огромной полосы чипов. */
+@Composable
+fun BrandPicker(label: String, options: List<String>, selected: Set<String>, onChange: (Set<String>) -> Unit) {
+    var query by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val shown = androidx.compose.runtime.remember(options, query, selected) {
+        val q = query.trim()
+        (if (q.isEmpty()) options else options.filter { it.contains(q, ignoreCase = true) })
+            .filter { it !in selected }.take(15)
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (selected.isNotEmpty()) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                selected.sorted().forEach { b ->
+                    FilterChip(
+                        selected = true,
+                        onClick = { onChange(selected - b) },
+                        label = { Text(b) },
+                        trailingIcon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Filled.Close, "Убрать", Modifier.size(16.dp)) }
+                    )
+                }
+            }
+        }
+        androidx.compose.material3.OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Найти производителя") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            shown.forEach { b -> FilterChip(selected = false, onClick = { onChange(selected + b) }, label = { Text(b) }) }
+        }
+    }
+}
