@@ -90,19 +90,20 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
             singleLine = true,
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
         )
+        Text(
+            "Найдено: ${list.size}",
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 2.dp)
+        )
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                "Найдено: ${list.size}",
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.weight(1f)
-            )
-            Box {
+            Box(Modifier.weight(1f)) {
                 TextButton(onClick = { showSort = true }) {
                     Icon(Icons.AutoMirrored.Filled.Sort, null)
-                    Text("  ${sort.label}")
+                    Text("  ${sort.label}", maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
                 DropdownMenu(expanded = showSort, onDismissRequest = { showSort = false }) {
                     SortOption.values().forEach { option ->
@@ -119,7 +120,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
             OutlinedButton(onClick = { showFilters = true }) {
                 Icon(Icons.Filled.Tune, null)
                 val n = filter.activeCount()
-                Text(if (n > 0) "  Фильтры ($n)" else "  Фильтры")
+                Text(if (n > 0) "  Фильтры ($n)" else "  Фильтры", maxLines = 1, softWrap = false)
             }
         }
 

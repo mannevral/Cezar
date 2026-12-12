@@ -37,6 +37,7 @@ KIMOVIL_DELAY = float(os.environ.get("KIMOVIL_DELAY", "1.0"))
 PREV_URL = os.environ.get("PREV_CATALOG_URL", "https://mannevral.github.io/Cezar/catalog.json")
 UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 OUT = os.environ.get("OUT", "site/catalog.json")
+MISSING = {}
 PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/([^/]+)\.json$")
 
 BRAND_NAMES = {
@@ -71,6 +72,27 @@ def num(v):
 
 def pretty(slug):
     return BRAND_NAMES.get(slug.lower()) or " ".join(w.capitalize() for w in slug.split("-"))
+
+
+SOC_WORDS = {"mediatek": "MediaTek", "qualcomm": "Qualcomm", "snapdragon": "Snapdragon", "dimensity": "Dimensity",
+             "exynos": "Exynos", "kirin": "Kirin", "unisoc": "UNISOC", "helio": "Helio", "tensor": "Tensor",
+             "apple": "Apple", "google": "Google", "samsung": "Samsung", "huawei": "Huawei", "xring": "XRING",
+             "elite": "Elite", "gen": "Gen", "pro": "Pro", "ultra": "Ultra", "plus": "Plus", "max": "Max"}
+
+
+def pretty_soc(slug):
+    """snapdragon-8-elite-gen-5 -> Snapdragon 8 Elite Gen 5"""
+    out = []
+    for w in slug.split("-"):
+        if w in SOC_WORDS:
+            out.append(SOC_WORDS[w])
+        elif re.fullmatch(r"[a-z]\d+[a-z]?", w):
+            out.append(w.upper() if len(w) <= 4 else w)
+        elif w[:1].isdigit():
+            out.append(w)
+        else:
+            out.append(w.capitalize())
+    return " ".join(out)
 
 
 def name_of(v):
@@ -123,7 +145,11 @@ def convert(rec, brand_slug, year, file_slug):
     mah = num(rec.get("battery_mah"))
     weight = num(rec.get("weight_g"))
     thick = num(dims.get("depth_mm"))
-    if not (size and isinstance(res, str) and hz and mah and weight and thick):
+    missing = [n for n, v in (("размер экрана", size), ("разрешение", res if isinstance(res, str) else None),
+                              ("частота экрана", hz), ("аккумулятор", mah), ("вес", weight), ("толщина", thick)) if not v]
+    if missing:
+        for n in missing:
+            MISSING[n] = MISSING.get(n, 0) + 1
         return None
     m = re.search(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", res)
     if not m:
@@ -139,6 +165,8 @@ def convert(rec, brand_slug, year, file_slug):
 
     cams, main_mp = cameras(rec)
     soc = name_of(rec.get("soc"))
+    if soc and re.fullmatch(r"[a-z0-9\-]+", soc):
+        soc = pretty_soc(soc)
     os_name = rec.get("os")
     os_full = f"{os_name} {rec.get('os_version')}".strip() if os_name and rec.get("os_version") else (os_name or "Нет данных")
     conn = rec.get("connectivity") or {}
@@ -284,6 +312,9 @@ def main():
                 continue
             seen.setdefault(dev["id"], dev)
 
+    if MISSING:
+        print("Чего не хватило пропущенным записям (одна запись может быть в нескольких строках): "
+              + ", ".join(f"{k}: {v}" for k, v in sorted(MISSING.items(), key=lambda kv: -kv[1])))
     devices = sorted(seen.values(), key=lambda d: (-d["year"], d["brand"], d["name"]))[:MAX_DEVICES]
     print(f"Записей с {MIN_YEAR} года: {total}; пропущено из-за нехватки данных: {skipped}; в каталоге: {len(devices)}")
     if not devices:
