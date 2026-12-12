@@ -1,0 +1,149 @@
+package com.devicebase.domain.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class DeviceStatus(val label: String) {
+    ANNOUNCED("Анонсирован"),
+    AVAILABLE("Доступен"),
+    DISCONTINUED("Снят с производства")
+}
+
+/** Смартфон. Неизвестные значения хранятся как null и показываются как «Нет данных». */
+@Serializable
+data class Device(
+    val id: String,
+    val brand: String,
+    val name: String,
+    val series: String,
+    val year: Int,
+    val status: DeviceStatus = DeviceStatus.AVAILABLE,
+    val launchPriceUsd: Int? = null,
+    val soc: String,
+    val displayInches: Double,
+    val resolution: String,
+    val refreshHz: Int,
+    val panel: String,
+    val peakNits: Int? = null,
+    val ramGb: List<Int>,
+    val storageGb: List<Int>,
+    val batteryMah: Int,
+    val wiredW: Double? = null,
+    val wirelessW: Double? = null,
+    val cameras: List<String> = emptyList(),
+    val mainCameraMp: Int? = null,
+    val heightMm: Double? = null,
+    val widthMm: Double? = null,
+    val thicknessMm: Double,
+    val weightG: Int,
+    val ip: String? = null,
+    val frame: String? = null,
+    val back: String? = null,
+    val has5g: Boolean = true,
+    val usb: String? = null,
+    val os: String,
+    val updateYears: Int? = null,
+    val benchmarks: Map<String, String> = emptyMap(),
+    val notes: String? = null
+) {
+    val fullName: String get() = "$brand $name"
+    val maxRam: Int get() = ramGb.maxOrNull() ?: 0
+    val maxStorage: Int get() = storageGb.maxOrNull() ?: 0
+    val isIos: Boolean get() = os.startsWith("iOS")
+}
+
+@Serializable
+data class Soc(
+    val name: String,
+    val vendor: String,
+    val nm: Int,
+    val cores: Int,
+    val cpu: String,
+    val gpu: String,
+    val year: Int,
+    /** Редакторский индекс класса чипа 0–100. Это НЕ результат бенчмарка. */
+    val classIndex: Int,
+    val note: String? = null
+)
+
+@Serializable
+data class UserData(
+    val deviceId: String,
+    val favorite: Boolean = false,
+    val owned: Boolean = false,
+    val wishlist: Boolean = false,
+    val note: String = "",
+    val lastViewed: Long? = null
+)
+
+@Serializable
+data class SavedComparison(
+    val id: Long,
+    val name: String,
+    val deviceIds: List<String>,
+    val createdAt: Long
+)
+
+@Serializable
+data class CatalogPayload(
+    val version: Int = 1,
+    val source: String = "",
+    val devices: List<Device> = emptyList(),
+    val socs: List<Soc> = emptyList()
+)
+
+enum class SortOption(val label: String) {
+    NEWEST("Сначала новые"),
+    PRICE_ASC("Цена: по возрастанию"),
+    PRICE_DESC("Цена: по убыванию"),
+    PERFORMANCE("Производительность"),
+    RATING("Общий балл"),
+    BATTERY("Автономность"),
+    CAMERA("Камеры"),
+    DIAGONAL("Диагональ"),
+    MEMORY("Объём памяти"),
+    NAME("По названию")
+}
+
+data class CatalogFilter(
+    val query: String = "",
+    val brands: Set<String> = emptySet(),
+    val yearFrom: Int? = null,
+    val maxPriceUsd: Int? = null,
+    val minInches: Double? = null,
+    val maxInches: Double? = null,
+    val minRefreshHz: Int? = null,
+    val minRamGb: Int? = null,
+    val minStorageGb: Int? = null,
+    val minBatteryMah: Int? = null,
+    val minWiredW: Int? = null,
+    val onlyIp: Boolean = false,
+    val only5g: Boolean = false,
+    val onlyWireless: Boolean = false,
+    val os: String? = null,
+    val socVendors: Set<String> = emptySet(),
+    val frames: Set<String> = emptySet(),
+    val resolutionMinHeight: Int? = null
+) {
+    /** Сколько фильтров включено (без текстового запроса). */
+    fun activeCount(): Int {
+        var n = 0
+        if (brands.isNotEmpty()) n++
+        if (yearFrom != null) n++
+        if (maxPriceUsd != null) n++
+        if (minInches != null || maxInches != null) n++
+        if (minRefreshHz != null) n++
+        if (minRamGb != null) n++
+        if (minStorageGb != null) n++
+        if (minBatteryMah != null) n++
+        if (minWiredW != null) n++
+        if (onlyIp) n++
+        if (only5g) n++
+        if (onlyWireless) n++
+        if (os != null) n++
+        if (socVendors.isNotEmpty()) n++
+        if (frames.isNotEmpty()) n++
+        if (resolutionMinHeight != null) n++
+        return n
+    }
+}

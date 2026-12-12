@@ -1,0 +1,114 @@
+package com.devicebase.ui.screens
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import com.devicebase.domain.model.Device
+import com.devicebase.domain.model.UserData
+import com.devicebase.domain.usecase.Scoring
+import com.devicebase.presentation.MainViewModel
+import com.devicebase.ui.DeviceRow
+import com.devicebase.ui.LocalPad
+import com.devicebase.ui.openDevice
+
+@Composable
+fun DeviceRowVm(
+    vm: MainViewModel,
+    nav: NavHostController,
+    d: Device,
+    scoring: Scoring,
+    user: Map<String, UserData>,
+    compareIds: List<String>
+) {
+    DeviceRow(
+        d = d,
+        scoring = scoring,
+        favorite = user[d.id]?.favorite == true,
+        inCompare = d.id in compareIds,
+        onClick = { nav.openDevice(d.id) },
+        onFavorite = { vm.toggleFavorite(d.id) },
+        onCompare = { vm.toggleCompare(d.id) }
+    )
+}
+
+/** Строка выбора одного значения. null означает «Любой». */
+@Composable
+fun <T> ChoiceRow(
+    label: String,
+    options: List<Pair<String, T?>>,
+    selected: T?,
+    onSelect: (T?) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEach { (title, value) ->
+                FilterChip(
+                    selected = selected == value,
+                    onClick = { onSelect(value) },
+                    label = { Text(title) }
+                )
+            }
+        }
+    }
+}
+
+/** Строка множественного выбора. */
+@Composable
+fun MultiChoiceRow(
+    label: String,
+    options: List<String>,
+    selected: Set<String>,
+    onChange: (Set<String>) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(top = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            options.forEach { option ->
+                FilterChip(
+                    selected = option in selected,
+                    onClick = { onChange(if (option in selected) selected - option else selected + option) },
+                    label = { Text(option) }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BackTopBar(title: String, nav: NavHostController, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
+    TopAppBar(
+        title = { Text(title, maxLines = 1) },
+        navigationIcon = {
+            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+        },
+        actions = actions
+    )
+}
+
+@Composable
+fun screenPad() = LocalPad.current

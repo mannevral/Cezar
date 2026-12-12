@@ -1,0 +1,331 @@
+package com.devicebase.ui.screens
+
+import android.content.Intent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.devicebase.domain.model.Device
+import com.devicebase.domain.usecase.Category
+import com.devicebase.domain.usecase.NO_DATA
+import com.devicebase.domain.usecase.Spec
+import com.devicebase.domain.usecase.SpecContext
+import com.devicebase.domain.usecase.Specs
+import com.devicebase.domain.usecase.UnitSystem
+import com.devicebase.domain.util.fmt
+import com.devicebase.presentation.MainViewModel
+import com.devicebase.ui.DeviceThumb
+import com.devicebase.ui.EmptyState
+import com.devicebase.ui.InfoIconButton
+import com.devicebase.ui.LocalAnimations
+import com.devicebase.ui.LocalPad
+import com.devicebase.ui.ScoreBadge
+import com.devicebase.ui.SectionTitle
+import com.devicebase.ui.ValueBar
+import com.devicebase.ui.categoryLabel
+import com.devicebase.ui.openBrand
+import com.devicebase.ui.openChip
+import com.devicebase.ui.openDevice
+
+fun shareText(context: android.content.Context, title: String, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, title)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, "Поделиться"))
+}
+
+fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
+    appendLine("${d.fullName} (${d.year})")
+    appendLine("Общий балл DeviceBase: ${ctx.scoring.overall(d).toInt()}/100")
+    Specs.all.forEach { s ->
+        val t = s.text(d, ctx)
+        if (t != NO_DATA) appendLine("${s.label}: ${t.replace("\n", ", ")}")
+    }
+    append("— DeviceBase")
+}
+
+@Composable
+fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val user by vm.userData.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val pad = LocalPad.current
+    val animate = LocalAnimations.current
+    val d = devices.firstOrNull { it.id == id }
+
+    LaunchedEffect(id, d != null) { if (d != null) vm.markViewed(id) }
+
+    if (d == null) {
+        Column(Modifier.fillMaxSize()) {
+            BackTopBar("Устройство", nav)
+            EmptyState("Устройство не найдено", "Возможно, оно было удалено из каталога.")
+        }
+        return
+    }
+
+    val ctx = SpecContext(scoring, if (settings.imperial) UnitSystem.IMPERIAL else UnitSystem.METRIC)
+    val u = user[id]
+    var info by remember { mutableStateOf<Spec?>(null) }
+    var expanded by remember(id) { mutableStateOf(setOf("Общее", "Дисплей", "Производительность")) }
+    var note by rememberSaveable(id) { mutableStateOf("") }
+    LaunchedEffect(u?.note) { if (note.isEmpty()) note = u?.note.orEmpty() }
+    val inCompare = id in settings.compareIds
+    val generations = remember(devices, d) {
+        devices.filter { it.brand == d.brand && it.series == d.series }.sortedByDescending { it.year }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar(d.fullName, nav) {
+            IconButton(onClick = { shareText(context, d.fullName, deviceCardText(d, ctx)) }) { Icon(Icons.Filled.Share, "Поделиться") }
+            IconButton(onClick = { vm.toggleFavorite(id) }) {
+                Icon(
+                    if (u?.favorite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Избранное",
+                    tint = if (u?.favorite == true) androidx.compose.ui.graphics.Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            item {
+                Card(
+                    Modifier.fillMaxWidth().padding(pad),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(Modifier.padding(20.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            DeviceThumb(d, Modifier.width(96.dp).height(170.dp))
+                            Spacer(Modifier.width(20.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    d.brand, style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.clickable { nav.openBrand(d.brand) }
+                                )
+                                Text(d.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                                Spacer(Modifier.height(6.dp))
+                                Text("${d.year} · ${d.status.label}", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    d.launchPriceUsd?.let { "Цена при выпуске: \$$it" } ?: "Цена при выпуске: $NO_DATA",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    "RAM: ${d.ramGb.joinToString("/")} ГБ",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    "Память: ${d.storageGb.joinToString("/") { if (it >= 1024) "1 ТБ" else "$it ГБ" }}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    ScoreBadge(scoring.overall(d))
+                                    Text("  общий балл", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (inCompare) {
+                                FilledTonalButton(onClick = { vm.toggleCompare(id) }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Filled.Check, null); Text(" В сравнении")
+                                }
+                            } else {
+                                Button(onClick = { vm.toggleCompare(id) }, modifier = Modifier.weight(1f)) {
+                                    Icon(Icons.Filled.Compare, null); Text(" Сравнить")
+                                }
+                            }
+                            OutlinedButton(onClick = { vm.toggleWishlist(id) }, modifier = Modifier.weight(1f)) {
+                                Icon(if (u?.wishlist == true) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder, null)
+                                Text(if (u?.wishlist == true) " В желаемом" else " Хочу")
+                            }
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        FilterChip(
+                            selected = u?.owned == true,
+                            onClick = { vm.toggleOwned(id) },
+                            label = { Text("У меня есть это устройство") }
+                        )
+                    }
+                }
+            }
+
+            val categories: List<Category?> = listOf(null) + Category.values().toList()
+            items(categories, key = { categoryLabel(it) }) { c ->
+                val specs = Specs.forCategory(c)
+                if (specs.isNotEmpty()) {
+                    val key = categoryLabel(c)
+                    val open = key in expanded
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp)
+                            .then(if (animate) Modifier.animateContentSize() else Modifier)
+                    ) {
+                        Card(
+                            onClick = { expanded = if (open) expanded - key else expanded + key },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(key, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                if (c != null) {
+                                    val s = scoring.score(d, c)
+                                    if (s != null) Text("${s.toInt()}/100  ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                }
+                                Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Свернуть" else "Развернуть")
+                            }
+                            if (open) {
+                                Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+                                    specs.forEachIndexed { i, spec ->
+                                        if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
+                                            Row(Modifier.weight(0.45f), verticalAlignment = Alignment.CenterVertically) {
+                                                Text(spec.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+                                                InfoIconButton { info = spec }
+                                            }
+                                            val text = spec.text(d, ctx)
+                                            Text(
+                                                text, Modifier.weight(0.55f),
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                color = if (text == NO_DATA) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (d.notes != null) {
+                item {
+                    Text(
+                        "Примечание: ${d.notes}",
+                        modifier = Modifier.padding(horizontal = pad, vertical = 8.dp),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            item {
+                Column {
+                    val c = scoring.soc(d)
+                    SectionTitle("Процессор")
+                    if (c != null) {
+                        AssistChip(
+                            onClick = { nav.openChip(c.name) },
+                            label = { Text("${c.name} · подробнее") },
+                            modifier = Modifier.padding(horizontal = pad)
+                        )
+                    }
+                }
+            }
+
+            if (generations.size > 1) {
+                item { SectionTitle("Поколения серии «${d.series}»") }
+                items(generations, key = { "g" + it.id }) { g ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { nav.openDevice(g.id) }.padding(horizontal = pad, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${g.year}", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.weight(1f)) {
+                            Text(g.name + if (g.id == id) "  (текущее)" else "")
+                            ValueBar(
+                                (scoring.overall(g) / 100.0).toFloat(), Modifier.padding(top = 4.dp)
+                            )
+                        }
+                        Text("  ${scoring.overall(g).toInt()}", fontWeight = FontWeight.Bold)
+                    }
+                }
+                item {
+                    TextButton(
+                        onClick = {
+                            vm.setCompare(generations.take(5).map { it.id })
+                            nav.navigate(com.devicebase.ui.Routes.COMPARE)
+                        },
+                        modifier = Modifier.padding(horizontal = pad)
+                    ) { Text("Сравнить поколения серии") }
+                }
+            }
+
+            item {
+              Column {
+                SectionTitle("Моя заметка")
+                OutlinedTextField(
+                    value = note,
+                    onValueChange = { note = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pad),
+                    placeholder = { Text("Например: ждать скидку") },
+                    minLines = 2
+                )
+                TextButton(onClick = { vm.saveNote(id, note) }, modifier = Modifier.padding(horizontal = pad)) { Text("Сохранить заметку") }
+                Spacer(Modifier.height(24.dp))
+              }
+            }
+        }
+    }
+
+    info?.let { spec ->
+        AlertDialog(
+            onDismissRequest = { info = null },
+            confirmButton = { TextButton(onClick = { info = null }) { Text("Понятно") } },
+            title = { Text(spec.label) },
+            text = { Text(spec.info) }
+        )
+    }
+}

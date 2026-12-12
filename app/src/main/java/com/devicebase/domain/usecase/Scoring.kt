@@ -1,0 +1,155 @@
+package com.devicebase.domain.usecase
+
+import com.devicebase.domain.model.Device
+import com.devicebase.domain.model.Soc
+import kotlin.math.ln
+import kotlin.math.sqrt
+
+enum class Category(val label: String, val weight: Double) {
+    DISPLAY("Дисплей", 1.5),
+    PERFORMANCE("Производительность", 2.0),
+    CAMERA("Камеры", 1.5),
+    BATTERY("Автономность", 1.5),
+    CHARGING("Зарядка", 1.0),
+    MEMORY("Память", 1.0),
+    CONNECTIVITY("Связь", 0.5),
+    BODY("Корпус", 1.0),
+    SOFTWARE("Поддержка ПО", 1.0)
+}
+
+enum class RatingKind(val label: String, val unit: String) {
+    OVERALL("Общий балл", "из 100"),
+    PERFORMANCE("Производительность", "из 100"),
+    GAMING("Игры", "из 100"),
+    CAMERA("Камеры", "из 100"),
+    BATTERY("Автономность", "из 100"),
+    CHARGING("Зарядка", "из 100"),
+    DISPLAY("Дисплей", "из 100"),
+    VALUE("Цена / баллы", "баллов на 100 $"),
+    COMPACT("Компактность", "из 100"),
+    SOFTWARE("Поддержка ПО", "из 100")
+}
+
+/**
+ * Все баллы считаются по ЗАЯВЛЕННЫМ характеристикам устройства, а не по случайным числам
+ * и не по результатам собственных тестов. Формулы описаны в README.
+ * Если данных для категории нет, возвращается null и категория не участвует в сравнении.
+ */
+class Scoring(private val socs: Map<String, Soc>) {
+
+    fun soc(d: Device): Soc? = socs[d.soc]
+
+    private fun frac(v: Double, max: Double): Double = (v / max).coerceIn(0.0, 1.0)
+
+    fun pixelsPerInch(d: Device): Double? {
+        val parts = d.resolution.lowercase().split("x")
+        if (parts.size != 2) return null
+        val w = parts[0].trim().toDoubleOrNull() ?: return null
+        val h = parts[1].trim().toDoubleOrNull() ?: return null
+        if (d.displayInches <= 0.0) return null
+        return sqrt(w * w + h * h) / d.displayInches
+    }
+
+    /** Числовой ранг защиты: IP68 -> 68, «Нет» -> 0, неизвестно -> null. */
+    fun ipRank(ip: String?): Double? {
+        if (ip == null) return null
+        if (ip.startsWith("Нет")) return 0.0
+        return ip.filter { it.isDigit() }.take(2).toDoubleOrNull()
+    }
+
+    fun score(d: Device, c: Category): Double? = when (c) {
+        Category.DISPLAY -> {
+            val ppi = pixelsPerInch(d)
+            val oled = if (d.panel.contains("OLED", ignoreCase = true)) 15.0 else 0.0
+            frac(d.refreshHz.toDouble(), 144.0) * 30 +
+                (d.peakNits?.let { frac(it.toDouble(), 4500.0) * 30 } ?: 0.0) +
+                (ppi?.let { frac(it, 500.0) * 25 } ?: 0.0) + oled
+        }
+        Category.PERFORMANCE -> {
+            val idx = soc(d)?.classIndex?.toDouble() ?: 0.0
+            idx * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15
+        }
+        Category.CAMERA -> {
+            if (d.cameras.isEmpty() && d.mainCameraMp == null) {
+                null
+            } else {
+                val tele = d.cameras.any { it.contains("Телефото") || it.contains("Перископ") }
+                frac((d.mainCameraMp ?: 0).toDouble(), 50.0) * 40 +
+                    frac(d.cameras.size.toDouble(), 4.0) * 30 +
+                    (if (tele) 30.0 else 0.0)
+            }
+        }
+        Category.BATTERY -> frac(d.batteryMah.toDouble(), 6000.0) * 100
+        Category.CHARGING -> {
+            val wired = d.wiredW
+            if (wired == null) null
+            else frac(wired, 100.0) * 75 + frac(d.wirelessW ?: 0.0, 50.0) * 25
+        }
+        Category.MEMORY -> {
+            val storage = if (d.maxStorage > 0) (ln(d.maxStorage / 64.0) / ln(16.0)).coerceIn(0.0, 1.0) else 0.0
+            frac(d.maxRam.toDouble(), 16.0) * 60 + storage * 40
+        }
+        Category.CONNECTIVITY -> {
+            val usb = d.usb
+            val usbScore = when {
+                usb == null -> 0.0
+                usb.contains("Lightning") -> 10.0
+                usb.contains("3") -> 50.0
+                usb.contains("2") -> 25.0
+                else -> 0.0
+            }
+            (if (d.has5g) 50.0 else 0.0) + usbScore
+        }
+        Category.BODY -> {
+            val ip = d.ip
+            val ipPart = when {
+                ip == null -> 0.0
+                ip.startsWith("IP68") || ip.startsWith("IP69") -> 40.0
+                ip.startsWith("IP67") -> 32.0
+                ip.startsWith("IP6") || ip.startsWith("IP5") -> 20.0
+                else -> 0.0
+            }
+            ipPart + frac(230.0 - d.weightG, 100.0) * 30 + frac(9.5 - d.thicknessMm, 2.5) * 30
+        }
+        Category.SOFTWARE -> d.updateYears?.let { frac(it.toDouble(), 7.0) * 100 }
+    }
+
+    fun overall(d: Device): Double {
+        var sum = 0.0
+        var w = 0.0
+        for (c in Category.values()) {
+            val s = score(d, c)
+            if (s != null) {
+                sum += s * c.weight
+                w += c.weight
+            }
+        }
+        return if (w == 0.0) 0.0 else sum / w
+    }
+
+    fun compactness(d: Device): Double =
+        frac(230.0 - d.weightG, 100.0) * 50 + frac(7.0 - d.displayInches, 1.5) * 50
+
+    fun gaming(d: Device): Double =
+        (score(d, Category.PERFORMANCE) ?: 0.0) * 0.7 + frac(d.refreshHz.toDouble(), 144.0) * 30
+
+    /** Баллы общего рейтинга на каждые 100 долларов стартовой цены. */
+    fun value(d: Device): Double? {
+        val p = d.launchPriceUsd ?: return null
+        if (p <= 0) return null
+        return overall(d) / p * 100
+    }
+
+    fun rating(d: Device, kind: RatingKind): Double? = when (kind) {
+        RatingKind.OVERALL -> overall(d)
+        RatingKind.PERFORMANCE -> score(d, Category.PERFORMANCE)
+        RatingKind.GAMING -> gaming(d)
+        RatingKind.CAMERA -> score(d, Category.CAMERA)
+        RatingKind.BATTERY -> score(d, Category.BATTERY)
+        RatingKind.CHARGING -> score(d, Category.CHARGING)
+        RatingKind.DISPLAY -> score(d, Category.DISPLAY)
+        RatingKind.VALUE -> value(d)
+        RatingKind.COMPACT -> compactness(d)
+        RatingKind.SOFTWARE -> score(d, Category.SOFTWARE)
+    }
+}

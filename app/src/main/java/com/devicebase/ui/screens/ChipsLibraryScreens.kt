@@ -1,0 +1,279 @@
+package com.devicebase.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Compare
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.devicebase.domain.model.Soc
+import com.devicebase.presentation.MainViewModel
+import com.devicebase.ui.EmptyState
+import com.devicebase.ui.LocalPad
+import com.devicebase.ui.Routes
+import com.devicebase.ui.SectionTitle
+import com.devicebase.ui.ValueBar
+import com.devicebase.ui.openChip
+import com.devicebase.ui.openDevice
+
+@Composable
+fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
+    val socs by vm.socs.collectAsStateWithLifecycle()
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val pad = LocalPad.current
+    var vendor by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf(listOf<String>()) }
+
+    val vendors = remember(socs) { socs.map { it.vendor }.distinct().sorted() }
+    val list = remember(socs, vendor) { socs.filter { vendor == null || it.vendor == vendor }.sortedByDescending { it.classIndex } }
+    val chosen = picked.mapNotNull { n -> socs.firstOrNull { it.name == n } }
+
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar("Процессоры", nav)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+            item {
+                Column(Modifier.padding(horizontal = pad)) {
+                    ChoiceRow("Производитель", listOf<Pair<String, String?>>("Все" to null) + vendors.map { it to it }, vendor) { vendor = it }
+                    Text(
+                        "Индекс класса — редакторская оценка поколения и класса чипа (0–100), а не результат бенчмарка. Отметьте 2–3 чипа, чтобы сравнить.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                }
+            }
+            if (chosen.size >= 2) {
+                item { ChipCompareTable(chosen) }
+            }
+            if (list.isEmpty()) {
+                item { EmptyState("Нет процессоров", "Для выбранного производителя в базе пока ничего нет.") }
+            }
+            items(list, key = { it.name }) { c ->
+                val count = devices.count { it.soc == c.name }
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.openChip(c.name) }.padding(horizontal = pad, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = c.name in picked,
+                        onCheckedChange = {
+                            picked = if (c.name in picked) picked - c.name else (picked + c.name).takeLast(3)
+                        }
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(c.name, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "${c.vendor} · ${c.nm} нм · ${c.cores} ядер · смартфонов в базе: $count",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        ValueBar(c.classIndex / 100f, Modifier.padding(top = 4.dp))
+                    }
+                    Text("  ${c.classIndex}", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChipCompareTable(chips: List<Soc>) {
+    val pad = LocalPad.current
+    Card(
+        Modifier.fillMaxWidth().padding(pad),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Сравнение процессоров", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            val rows = listOf<Pair<String, (Soc) -> String>>(
+                "Производитель" to { c: Soc -> c.vendor },
+                "Год" to { c: Soc -> c.year.toString() },
+                "Техпроцесс" to { c: Soc -> "${c.nm} нм" },
+                "Ядер" to { c: Soc -> c.cores.toString() },
+                "CPU" to { c: Soc -> c.cpu },
+                "GPU" to { c: Soc -> c.gpu },
+                "Индекс класса" to { c: Soc -> c.classIndex.toString() }
+            )
+            Row {
+                Spacer(Modifier.width(96.dp))
+                chips.forEach { Text(it.name, Modifier.weight(1f).padding(horizontal = 2.dp), fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelMedium) }
+            }
+            rows.forEach { (label, f) ->
+                HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                Row {
+                    Text(label, Modifier.width(96.dp), style = MaterialTheme.typography.labelSmall)
+                    chips.forEach { Text(f(it), Modifier.weight(1f).padding(horizontal = 2.dp), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            Text(
+                "Энергоэффективность и бенчмарки не показаны: проверенных измерений в базе пока нет.",
+                Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
+
+@Composable
+fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
+    val socs by vm.socs.collectAsStateWithLifecycle()
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val user by vm.userData.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val pad = LocalPad.current
+    val chip = socs.firstOrNull { it.name == name }
+    val phones = remember(devices, name) { devices.filter { it.soc == name }.sortedByDescending { it.year } }
+
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar(name, nav)
+        if (chip == null) {
+            EmptyState("Процессор не найден", "В базе нет сведений об этом чипе.")
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                item {
+                    Card(
+                        Modifier.fillMaxWidth().padding(pad),
+                        shape = RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                    ) {
+                        Column(Modifier.padding(20.dp)) {
+                            Text(chip.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                            Text("${chip.vendor} · ${chip.year}")
+                            Spacer(Modifier.height(8.dp))
+                            Text("Техпроцесс: ${chip.nm} нм")
+                            Text("Ядер CPU: ${chip.cores}")
+                            Text("CPU: ${chip.cpu}")
+                            Text("GPU: ${chip.gpu}")
+                            Text("Индекс класса: ${chip.classIndex}/100 (редакторская оценка)")
+                            Text("NPU, модем, бенчмарки: Нет данных", color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
+                        }
+                    }
+                }
+                item { SectionTitle("Смартфоны с этим процессором (${phones.size})") }
+                if (phones.isEmpty()) item { EmptyState("Нет устройств", "В базе нет смартфонов с этим чипом.") }
+                items(phones, key = { it.id }) { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) }
+            }
+        }
+    }
+}
+
+@Composable
+fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val user by vm.userData.collectAsStateWithLifecycle()
+    val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val settings by vm.settings.collectAsStateWithLifecycle()
+    val saved by vm.savedComparisons.collectAsStateWithLifecycle()
+    val pad = LocalPad.current
+    var tab by remember { mutableStateOf(0) }
+    val tabs = listOf("Избранное", "Хочу купить", "Мои", "История", "Сравнения")
+
+    val favorites = devices.filter { user[it.id]?.favorite == true }
+    val wishlist = devices.filter { user[it.id]?.wishlist == true }
+    val owned = devices.filter { user[it.id]?.owned == true }
+    val history = devices.filter { user[it.id]?.lastViewed != null }.sortedByDescending { user[it.id]?.lastViewed }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Моё", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
+        }
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = pad) {
+            tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
+        }
+        val deviceList = when (tab) {
+            0 -> favorites
+            1 -> wishlist
+            2 -> owned
+            3 -> history
+            else -> emptyList()
+        }
+        LazyColumn(Modifier.fillMaxSize()) {
+            if (tab == 4) {
+                if (saved.isEmpty()) {
+                    item {
+                        EmptyState(
+                            "Нет сохранённых сравнений", "Откройте вкладку «Сравнение», выберите устройства и нажмите значок сохранения.",
+                            icon = Icons.Filled.Compare
+                        )
+                    }
+                }
+                items(saved, key = { it.id }) { c ->
+                    ListItem(
+                        headlineContent = { Text(c.name) },
+                        supportingContent = {
+                            Text(c.deviceIds.mapNotNull { id -> devices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
+                        },
+                        trailingContent = { IconButton(onClick = { vm.deleteComparison(c.id) }) { Icon(Icons.Filled.Delete, "Удалить") } },
+                        modifier = Modifier.clickable {
+                            vm.setCompare(c.deviceIds)
+                            nav.navigate(Routes.COMPARE)
+                        }
+                    )
+                }
+            } else {
+                if (tab == 3 && history.isNotEmpty()) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = pad), horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = { vm.clearHistory() }) { Text("Очистить историю") }
+                        }
+                    }
+                }
+                if (deviceList.isEmpty()) {
+                    item {
+                        when (tab) {
+                            0 -> EmptyState("Избранное пусто", "Нажмите сердечко на карточке смартфона, чтобы сохранить его здесь.", icon = Icons.Filled.Favorite)
+                            1 -> EmptyState("Список желаний пуст", "На странице смартфона нажмите «Хочу», чтобы добавить устройство.", icon = Icons.Filled.Bookmark)
+                            2 -> EmptyState("Пока нет ваших устройств", "Отметьте на странице смартфона «У меня есть это устройство».", icon = Icons.Filled.PhoneAndroid)
+                            else -> EmptyState("История пуста", "Здесь появятся смартфоны, которые вы открывали.", icon = Icons.Filled.History)
+                        }
+                    }
+                }
+                items(deviceList, key = { it.id }) { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) }
+            }
+        }
+    }
+}

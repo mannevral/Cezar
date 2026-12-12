@@ -1,0 +1,311 @@
+package com.devicebase.ui.screens
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Leaderboard
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RangeSlider
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavHostController
+import com.devicebase.domain.usecase.FinderCriteria
+import com.devicebase.domain.usecase.Focus
+import com.devicebase.domain.usecase.RatingKind
+import com.devicebase.domain.usecase.SmartphoneFinder
+import com.devicebase.domain.util.fmt
+import com.devicebase.presentation.MainViewModel
+import com.devicebase.ui.EmptyState
+import com.devicebase.ui.LocalPad
+import com.devicebase.ui.Routes
+import com.devicebase.ui.ScoreBadge
+import com.devicebase.ui.ValueBar
+import com.devicebase.ui.openDevice
+import com.devicebase.ui.openTop
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val kind by vm.ratingKind.collectAsStateWithLifecycle()
+    val band by vm.ratingBand.collectAsStateWithLifecycle()
+    val pad = LocalPad.current
+
+    var brands by remember { mutableStateOf(setOf<String>()) }
+    var yearFrom by remember { mutableStateOf<Int?>(null) }
+    var ascending by remember { mutableStateOf(false) }
+
+    val ranked = remember(devices, scoring, kind, band, brands, yearFrom, ascending) {
+        val filtered = devices.filter { d ->
+            val p = d.launchPriceUsd
+            val inBand = when (band) {
+                1 -> p != null && p <= 500
+                2 -> p != null && p in 501..899
+                3 -> p != null && p >= 900
+                else -> true
+            }
+            inBand && (brands.isEmpty() || d.brand in brands) && (yearFrom == null || d.year >= yearFrom!!)
+        }
+        val scored = filtered.mapNotNull { d -> scoring.rating(d, kind)?.let { d to it } }
+        if (ascending) scored.sortedBy { it.second } else scored.sortedByDescending { it.second }
+    }
+    val maxValue = ranked.maxOfOrNull { it.second } ?: 1.0
+    val allBrands = remember(devices) { devices.map { it.brand }.distinct().sorted() }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Text(
+            "Рейтинги", Modifier.padding(start = pad, top = 12.dp, bottom = 4.dp),
+            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
+        )
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            RatingKind.values().forEach { k ->
+                FilterChip(selected = k == kind, onClick = { vm.ratingKind.value = k }, label = { Text(k.label) })
+            }
+        }
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
+            listOf("Любая цена", "до \$500", "\$500–900", "от \$900").forEachIndexed { i, t ->
+                SegmentedButton(
+                    selected = band == i,
+                    onClick = { vm.ratingBand.value = i },
+                    shape = SegmentedButtonDefaults.itemShape(i, 4),
+                    label = { Text(t, maxLines = 1) }
+                )
+            }
+        }
+        Column(Modifier.padding(horizontal = pad)) {
+            MultiChoiceRow("Производитель", allBrands, brands) { brands = it }
+            ChoiceRow("Год выпуска, от", listOf("Любой" to null, "2022" to 2022, "2023" to 2023, "2024" to 2024, "2025" to 2025), yearFrom) {
+                yearFrom = it
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${kind.label} · ${ranked.size} устройств",
+                Modifier.weight(1f), style = MaterialTheme.typography.labelLarge
+            )
+            OutlinedButton(onClick = { ascending = !ascending }) { Text(if (ascending) "С конца" else "С лучших") }
+            Spacer(Modifier.width(8.dp))
+            OutlinedButton(
+                enabled = ranked.size >= 2,
+                onClick = {
+                    vm.setCompare(ranked.take(3).map { it.first.id })
+                    nav.openTop(Routes.COMPARE)
+                }
+            ) { Text("Топ-3 в сравнение") }
+        }
+
+        if (ranked.isEmpty()) {
+            EmptyState(
+                "Нет данных для рейтинга", "Для выбранных фильтров нет устройств с известной ценой или характеристиками.",
+                icon = Icons.Filled.Leaderboard,
+                actionLabel = "Сбросить фильтры",
+                onAction = { brands = emptySet(); yearFrom = null; vm.ratingBand.value = 0 }
+            )
+        } else {
+            LazyColumn(Modifier.fillMaxSize()) {
+                itemsIndexed(ranked, key = { _, it -> it.first.id }) { i, (d, value) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { nav.openDevice(d.id) }.padding(horizontal = pad, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${i + 1}", Modifier.width(32.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(d.fullName, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${d.year} · ${d.launchPriceUsd?.let { "\$$it" } ?: "цена: нет данных"}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            ValueBar((value / maxValue).toFloat(), Modifier.padding(top = 4.dp))
+                        }
+                        Text(
+                            if (kind == RatingKind.VALUE) "  ${value.fmt(1)}" else "  ${value.toInt()}",
+                            Modifier.width(56.dp), fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                item {
+                    Text(
+                        "Баллы рассчитываются по заявленным характеристикам (формулы описаны в README). Это не лабораторные измерения.",
+                        Modifier.padding(pad), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
+    val devices by vm.devices.collectAsStateWithLifecycle()
+    val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val pad = LocalPad.current
+
+    var useBudget by remember { mutableStateOf(false) }
+    var budget by remember { mutableStateOf(800f) }
+    var size by remember { mutableStateOf(5.8f..6.9f) }
+    var useSize by remember { mutableStateOf(false) }
+    var weights by remember { mutableStateOf(Focus.values().associateWith { 0.5f }) }
+    var brands by remember { mutableStateOf(setOf<String>()) }
+    var minRam by remember { mutableStateOf<Int?>(null) }
+    var minStorage by remember { mutableStateOf<Int?>(null) }
+    var expandedId by remember { mutableStateOf<String?>(null) }
+
+    val criteria = FinderCriteria(
+        budgetUsd = if (useBudget) budget.toInt() else null,
+        minInches = if (useSize) size.start.toDouble() else null,
+        maxInches = if (useSize) size.endInclusive.toDouble() else null,
+        weights = weights,
+        brands = brands,
+        minRamGb = minRam ?: 0,
+        minStorageGb = minStorage ?: 0
+    )
+    val results = remember(devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
+        SmartphoneFinder.find(devices, criteria, scoring).take(10)
+    }
+    val allBrands = remember(devices) { devices.map { it.brand }.distinct().sorted() }
+
+    Column(Modifier.fillMaxSize()) {
+        BackTopBar("Подбор смартфона", nav)
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+            item {
+                Column(Modifier.padding(horizontal = pad)) {
+                    Text("Что для вас важно?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Двигайте ползунки: чем правее, тем важнее критерий.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Focus.values().forEach { f ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(f.label, Modifier.width(150.dp), style = MaterialTheme.typography.bodyMedium)
+                            Slider(
+                                value = weights.getValue(f),
+                                onValueChange = { v -> weights = weights + (f to v) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Ограничить бюджет", Modifier.weight(1f))
+                        Switch(checked = useBudget, onCheckedChange = { useBudget = it })
+                    }
+                    if (useBudget) {
+                        Text("До \$${budget.toInt()} (цена при выпуске)")
+                        Slider(value = budget, onValueChange = { budget = it }, valueRange = 200f..1500f)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Желаемая диагональ", Modifier.weight(1f))
+                        Switch(checked = useSize, onCheckedChange = { useSize = it })
+                    }
+                    if (useSize) {
+                        Text("${size.start.toDouble().fmt(1)}″ – ${size.endInclusive.toDouble().fmt(1)}″")
+                        RangeSlider(value = size, onValueChange = { size = it }, valueRange = 4.5f..7.2f)
+                    }
+                    ChoiceRow("Минимум оперативной памяти", listOf("Любая" to null, "8 ГБ" to 8, "12 ГБ" to 12, "16 ГБ" to 16), minRam) { minRam = it }
+                    ChoiceRow("Минимум накопителя", listOf("Любой" to null, "256 ГБ" to 256, "512 ГБ" to 512, "1 ТБ" to 1024), minStorage) { minStorage = it }
+                    MultiChoiceRow("Производители (пусто — любые)", allBrands, brands) { brands = it }
+                }
+            }
+            item {
+                Text(
+                    "Рекомендации (${results.size})", Modifier.padding(horizontal = pad, vertical = 12.dp),
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
+                )
+            }
+            if (results.isEmpty()) {
+                item { EmptyState("Ничего не подошло", "Увеличьте бюджет, уберите бренды или снизьте требования к памяти.") }
+            }
+            itemsIndexed(results, key = { _, r -> r.device.id }) { i, r ->
+                val open = expandedId == r.device.id
+                Card(
+                    onClick = { expandedId = if (open) null else r.device.id },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("${i + 1}", Modifier.width(28.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            Column(Modifier.weight(1f)) {
+                                Text(r.device.fullName, fontWeight = FontWeight.Bold)
+                                Text(
+                                    "${r.device.year} · ${r.device.launchPriceUsd?.let { "\$$it" } ?: "цена: нет данных"}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            ScoreBadge(r.score)
+                        }
+                        Text(r.summary, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium)
+                        if (open) {
+                            Spacer(Modifier.height(8.dp))
+                            r.met.forEach {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.tertiary)
+                                    Text("  $it", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            r.unmet.forEach {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Filled.Warning, null, tint = MaterialTheme.colorScheme.error)
+                                    Text("  $it", style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
+                            if (i == 0 && results.size > 1) {
+                                Text(
+                                    "Альтернативы: " + results.drop(1).take(2).joinToString { it.device.fullName },
+                                    Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Button(onClick = { nav.openDevice(r.device.id) }, Modifier.padding(top = 8.dp)) { Text("Открыть") }
+                        } else {
+                            Text("Нажмите, чтобы увидеть причины", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
