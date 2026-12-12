@@ -139,7 +139,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
 
         when (val s = status) {
             is LoadStatus.Loading -> SkeletonList()
-            is LoadStatus.Error -> ErrorState(s.message) { vm.loadInitial() }
+            is LoadStatus.Error -> ErrorState(s.message, onRetry = { vm.loadInitial() })
             is LoadStatus.Ready -> PullToRefreshBox(
                 isRefreshing = refreshing,
                 onRefresh = { vm.sync() },
