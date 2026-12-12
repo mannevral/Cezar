@@ -166,7 +166,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                     }) { Text("Обновить сейчас") }
                 }
             }
-            SwitchItem("Автоматическая синхронизация", "При запуске, если адрес задан", s.autoSync) { vm.setAutoSync(it) }
+            SwitchItem("Автоматическая синхронизация", "При запуске и раз в 12 часов в фоне, если задан адрес каталога", s.autoSync) { vm.setAutoSync(it) }
             ListItem(
                 headlineContent = { Text("Импорт каталога из JSON") },
                 supportingContent = { Text("Формат такой же, как у файла assets/catalog.json") },
@@ -218,7 +218,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                         "• AndroidX (Compose, Material 3, Navigation, Room, DataStore, Lifecycle)\n" +
                         "• Kotlin и kotlinx.coroutines\n" +
                         "• kotlinx.serialization\n\n" +
-                        "Названия брендов принадлежат их владельцам. ČEZAR Devices не связан с производителями."
+                        "Названия брендов принадлежат их владельцам. CezarDevices не связан с производителями."
                 )
             }
         )

@@ -89,8 +89,6 @@ private sealed interface TableItem {
     data class Data(val row: CompareRow) : TableItem
 }
 
-private val LabelWidth = 112.dp
-private val CellWidth = 150.dp
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,7 +120,7 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
             Text("Сравнение", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (result != null) {
                 IconButton(onClick = { showSave = true }) { Icon(Icons.Filled.Save, "Сохранить сравнение") }
-                IconButton(onClick = { shareText(context, "Сравнение DeviceBase", compareText(result)) }) {
+                IconButton(onClick = { shareText(context, "Сравнение CezarDevices", compareText(result)) }) {
                     Icon(Icons.Filled.Share, "Поделиться")
                 }
             }
@@ -271,7 +269,6 @@ private fun TableTab(
     onCategories: (Set<String>) -> Unit
 ) {
     val pad = LocalPad.current
-    val shared = rememberScrollState()
     val labels = remember { listOf<String>("Общее") + Category.values().map { it.label } }
 
     val tableItems = remember(result, hideEqual, categories) {
@@ -290,84 +287,107 @@ private fun TableTab(
         out
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(selected = categories.isEmpty(), onClick = { onCategories(emptySet()) }, label = { Text("Все категории") })
-            labels.forEach { l ->
-                FilterChip(
-                    selected = l in categories,
-                    onClick = { onCategories(if (l in categories) categories - l else categories + l) },
-                    label = { Text(l) }
-                )
-            }
-        }
-        Row(Modifier.padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
-            Switch(checked = hideEqual, onCheckedChange = onHideEqual)
-            Text("  Скрыть одинаковые", style = MaterialTheme.typography.bodySmall)
-            Spacer(Modifier.width(12.dp))
-            Switch(checked = highlightDiff, onCheckedChange = onHighlight)
-            Text("  Подсветить отличия", style = MaterialTheme.typography.bodySmall)
-        }
-
-        // Заголовок с названиями устройств: первый столбец зафиксирован, остальные листаются вместе со всеми строками.
-        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            Box(Modifier.width(LabelWidth).padding(8.dp)) {
-                Text("Параметр", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Row(Modifier.horizontalScroll(shared)) {
-                result.devices.forEach { d ->
-                    Column(Modifier.width(CellWidth).padding(8.dp)) {
-                        Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(brandColor(d.brand)))
-                        Text(d.fullName, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+    // Весь экран — один прокручиваемый список: фильтры уходят вверх, таблица всегда получает место.
+    // Каждая характеристика — карточка, где устройства идут столбиком, поэтому горизонтальной прокрутки нет.
+    LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
+    ) {
+        item {
+            Column {
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(selected = categories.isEmpty(), onClick = { onCategories(emptySet()) }, label = { Text("Все категории") })
+                    labels.forEach { l ->
+                        FilterChip(
+                            selected = l in categories,
+                            onClick = { onCategories(if (l in categories) categories - l else categories + l) },
+                            label = { Text(l) }
+                        )
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = pad),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Скрыть одинаковые", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = hideEqual, onCheckedChange = onHideEqual)
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = pad),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Подсветить отличия", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                    Switch(checked = highlightDiff, onCheckedChange = onHighlight)
                 }
             }
         }
 
         if (tableItems.isEmpty()) {
-            EmptyState("Различий нет", "По выбранным категориям все характеристики совпадают.")
-        } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                items(tableItems) { item ->
-                    when (item) {
-                        is TableItem.Header -> Text(
-                            item.title,
-                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.secondaryContainer).padding(horizontal = 12.dp, vertical = 6.dp),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
+            item { EmptyState("Различий нет", "По выбранным категориям все характеристики совпадают.") }
+        }
+
+        items(tableItems) { item ->
+            when (item) {
+                is TableItem.Header -> Text(
+                    item.title,
+                    Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 16.dp, bottom = 4.dp),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                is TableItem.Data -> {
+                    val row = item.row
+                    val differs = highlightDiff && !row.allEqual
+                    Card(
+                        Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (differs) MaterialTheme.colorScheme.surfaceContainerHigh
+                            else MaterialTheme.colorScheme.surfaceContainerLow
                         )
-                        is TableItem.Data -> {
-                            val row = item.row
-                            val tint = if (highlightDiff && !row.allEqual) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.background
-                            Row(Modifier.fillMaxWidth().background(tint)) {
-                                Box(Modifier.width(LabelWidth).padding(8.dp)) {
-                                    Text(row.spec.label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Row(Modifier.horizontalScroll(shared)) {
-                                    row.texts.forEachIndexed { i, text ->
-                                        val best = i in row.best
-                                        Box(
-                                            Modifier.width(CellWidth).padding(4.dp)
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (best) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                                                .padding(horizontal = 6.dp, vertical = 4.dp)
-                                        ) {
-                                            Text(
-                                                text,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = if (best) FontWeight.Bold else FontWeight.Normal,
-                                                color = when {
-                                                    best -> MaterialTheme.colorScheme.onPrimaryContainer
-                                                    text == NO_DATA -> MaterialTheme.colorScheme.outline
-                                                    else -> MaterialTheme.colorScheme.onSurface
-                                                }
-                                            )
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                            Text(
+                                row.spec.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            result.devices.forEachIndexed { i, d ->
+                                val text = row.texts.getOrNull(i) ?: NO_DATA
+                                val best = i in row.best
+                                Row(
+                                    Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (best) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(brandColor(d.brand)))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        d.fullName,
+                                        Modifier.weight(0.42f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        color = if (best) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text,
+                                        Modifier.weight(0.58f),
+                                        textAlign = TextAlign.End,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (best) FontWeight.Bold else FontWeight.Medium,
+                                        color = when {
+                                            best -> MaterialTheme.colorScheme.onPrimaryContainer
+                                            text == NO_DATA -> MaterialTheme.colorScheme.outline
+                                            else -> MaterialTheme.colorScheme.onSurface
                                         }
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -561,5 +581,5 @@ private fun compareText(r: CompareResult): String = buildString {
         val w = r.winners.getValue(c)
         if (w.isNotEmpty()) appendLine("${c.label}: ${w.joinToString { r.devices[it].name }}")
     }
-    append("— DeviceBase")
+    append("— CezarDevices")
 }

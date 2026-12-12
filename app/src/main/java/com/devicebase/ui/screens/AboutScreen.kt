@@ -72,6 +72,7 @@ fun AboutScreen(nav: NavHostController) {
                 )
             }
             Spacer(Modifier.height(24.dp))
+            Text("Часть данных: TechAPI (github.com/GetTechAPI/TechAPI), лицензия CC-BY-SA 4.0.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             Text("© ${Brand.DEVELOPER}", color = MaterialTheme.colorScheme.outline, style = MaterialTheme.typography.labelMedium)
         }
     }

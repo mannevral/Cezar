@@ -18,6 +18,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Leaderboard
@@ -68,110 +72,146 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
     val devices by vm.devices.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val kind by vm.ratingKind.collectAsStateWithLifecycle()
-    val band by vm.ratingBand.collectAsStateWithLifecycle()
     val pad = LocalPad.current
 
     var brands by remember { mutableStateOf(setOf<String>()) }
     var yearFrom by remember { mutableStateOf<Int?>(null) }
     var ascending by remember { mutableStateOf(false) }
+    var minPriceText by rememberSaveable { mutableStateOf("") }
+    var maxPriceText by rememberSaveable { mutableStateOf("") }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
 
-    val ranked = remember(devices, scoring, kind, band, brands, yearFrom, ascending) {
+    val minPrice = minPriceText.toIntOrNull()
+    val maxPrice = maxPriceText.toIntOrNull()
+
+    val ranked = remember(devices, scoring, kind, brands, yearFrom, ascending, minPrice, maxPrice) {
         val filtered = devices.filter { d ->
             val p = d.launchPriceUsd
-            val inBand = when (band) {
-                1 -> p != null && p <= 500
-                2 -> p != null && p in 501..899
-                3 -> p != null && p >= 900
-                else -> true
-            }
-            inBand && (brands.isEmpty() || d.brand in brands) && (yearFrom == null || d.year >= yearFrom!!)
+            val priceOk = (minPrice == null || (p != null && p >= minPrice)) &&
+                (maxPrice == null || (p != null && p <= maxPrice))
+            priceOk && (brands.isEmpty() || d.brand in brands) && (yearFrom == null || d.year >= yearFrom!!)
         }
         val scored = filtered.mapNotNull { d -> scoring.rating(d, kind)?.let { d to it } }
         if (ascending) scored.sortedBy { it.second } else scored.sortedByDescending { it.second }
     }
     val maxValue = ranked.maxOfOrNull { it.second } ?: 1.0
     val allBrands = remember(devices) { devices.map { it.brand }.distinct().sorted() }
+    val filtersActive = brands.isNotEmpty() || yearFrom != null || minPrice != null || maxPrice != null
 
-    Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Text(
-            "Рейтинги", Modifier.padding(start = pad, top = 12.dp, bottom = 4.dp),
-            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
-        )
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            RatingKind.values().forEach { k ->
-                FilterChip(selected = k == kind, onClick = { vm.ratingKind.value = k }, label = { Text(k.label) })
-            }
-        }
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp)) {
-            listOf("Любая цена", "до \$500", "\$500–900", "от \$900").forEachIndexed { i, t ->
-                SegmentedButton(
-                    selected = band == i,
-                    onClick = { vm.ratingBand.value = i },
-                    shape = SegmentedButtonDefaults.itemShape(i, 4),
-                    label = { Text(t, maxLines = 1) }
-                )
-            }
-        }
-        Column(Modifier.padding(horizontal = pad)) {
-            MultiChoiceRow("Производитель", allBrands, brands) { brands = it }
-            ChoiceRow("Год выпуска, от", listOf("Любой" to null, "2022" to 2022, "2023" to 2023, "2024" to 2024, "2025" to 2025), yearFrom) {
-                yearFrom = it
-            }
-        }
-        Row(Modifier.fillMaxWidth().padding(horizontal = pad), verticalAlignment = Alignment.CenterVertically) {
+    // Один прокручиваемый список: фильтры больше не вытесняют рейтинг с экрана.
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        item {
             Text(
-                "${kind.label} · ${ranked.size} устройств",
-                Modifier.weight(1f), style = MaterialTheme.typography.labelLarge
+                "Рейтинги", Modifier.padding(start = pad, top = 12.dp, bottom = 4.dp),
+                style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
             )
-            OutlinedButton(onClick = { ascending = !ascending }) { Text(if (ascending) "С конца" else "С лучших") }
-            Spacer(Modifier.width(8.dp))
-            OutlinedButton(
-                enabled = ranked.size >= 2,
-                onClick = {
-                    vm.setCompare(ranked.take(3).map { it.first.id })
-                    nav.openTop(Routes.COMPARE)
+        }
+        item {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                RatingKind.values().forEach { k ->
+                    FilterChip(selected = k == kind, onClick = { vm.ratingKind.value = k }, label = { Text(k.label) })
                 }
-            ) { Text("Топ-3 в сравнение") }
+            }
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(onClick = { showFilters = !showFilters }) {
+                    Text(if (filtersActive) "Фильтры (включены)" else "Фильтры")
+                }
+                Spacer(Modifier.width(8.dp))
+                OutlinedButton(onClick = { ascending = !ascending }) { Text(if (ascending) "С конца" else "С лучших") }
+            }
+        }
+        if (showFilters) {
+            item {
+                Column(Modifier.padding(horizontal = pad)) {
+                    Text("Цена при выходе, \$", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = minPriceText,
+                            onValueChange = { minPriceText = it.filter(Char::isDigit).take(5) },
+                            label = { Text("От") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            value = maxPriceText,
+                            onValueChange = { maxPriceText = it.filter(Char::isDigit).take(5) },
+                            label = { Text("До") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    MultiChoiceRow("Производитель", allBrands, brands) { brands = it }
+                    ChoiceRow("Год выпуска, от", listOf("Любой" to null, "2022" to 2022, "2023" to 2023, "2024" to 2024, "2025" to 2025), yearFrom) {
+                        yearFrom = it
+                    }
+                    if (filtersActive) {
+                        OutlinedButton(
+                            onClick = { brands = emptySet(); yearFrom = null; minPriceText = ""; maxPriceText = "" },
+                            Modifier.padding(top = 4.dp)
+                        ) { Text("Сбросить фильтры") }
+                    }
+                }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${kind.label} · ${ranked.size} устройств",
+                    Modifier.weight(1f), style = MaterialTheme.typography.labelLarge
+                )
+                OutlinedButton(
+                    enabled = ranked.size >= 2,
+                    onClick = {
+                        vm.setCompare(ranked.take(3).map { it.first.id })
+                        nav.openTop(Routes.COMPARE)
+                    }
+                ) { Text("Топ-3 в сравнение") }
+            }
         }
 
         if (ranked.isEmpty()) {
-            EmptyState(
-                "Нет данных для рейтинга", "Для выбранных фильтров нет устройств с известной ценой или характеристиками.",
-                icon = Icons.Filled.Leaderboard,
-                actionLabel = "Сбросить фильтры",
-                onAction = { brands = emptySet(); yearFrom = null; vm.ratingBand.value = 0 }
-            )
+            item {
+                EmptyState(
+                    "Нет данных для рейтинга", "Для выбранных фильтров нет устройств с известной ценой или характеристиками.",
+                    icon = Icons.Filled.Leaderboard,
+                    actionLabel = "Сбросить фильтры",
+                    onAction = { brands = emptySet(); yearFrom = null; minPriceText = ""; maxPriceText = "" }
+                )
+            }
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
-                itemsIndexed(ranked, key = { _, it -> it.first.id }) { i, (d, value) ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { nav.openDevice(d.id) }.padding(horizontal = pad, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("${i + 1}", Modifier.width(32.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                        Column(Modifier.weight(1f)) {
-                            Text(d.fullName, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                "${d.year} · ${d.launchPriceUsd?.let { "\$$it" } ?: "цена: нет данных"}",
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            ValueBar((value / maxValue).toFloat(), Modifier.padding(top = 4.dp))
-                        }
+            itemsIndexed(ranked, key = { _, it -> it.first.id }) { i, (d, value) ->
+                Row(
+                    Modifier.fillMaxWidth().clickable { nav.openDevice(d.id) }.padding(horizontal = pad, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("${i + 1}", Modifier.width(32.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text(d.fullName, fontWeight = FontWeight.SemiBold)
                         Text(
-                            if (kind == RatingKind.VALUE) "  ${value.fmt(1)}" else "  ${value.toInt()}",
-                            Modifier.width(56.dp), fontWeight = FontWeight.Bold
+                            "${d.year} · ${d.launchPriceUsd?.let { "\$$it" } ?: "цена: нет данных"}",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        ValueBar((value / maxValue).toFloat(), Modifier.padding(top = 4.dp))
                     }
-                }
-                item {
                     Text(
-                        "Баллы рассчитываются по заявленным характеристикам (формулы описаны в README). Это не лабораторные измерения.",
-                        Modifier.padding(pad), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (kind == RatingKind.VALUE) "  ${value.fmt(1)}" else "  ${value.toInt()}",
+                        Modifier.width(56.dp), fontWeight = FontWeight.Bold
                     )
                 }
+            }
+            item {
+                Text(
+                    "Баллы рассчитываются по заявленным характеристикам. Это не лабораторные измерения.",
+                    Modifier.padding(pad), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

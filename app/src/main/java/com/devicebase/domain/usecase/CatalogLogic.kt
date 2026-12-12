@@ -63,7 +63,7 @@ object CatalogLogic {
                 (f.minBatteryMah == null || d.batteryMah >= f.minBatteryMah) &&
                 (f.minWiredW == null || (d.wiredW != null && d.wiredW >= f.minWiredW)) &&
                 (!f.onlyIp || (d.ip != null && d.ip.startsWith("IP"))) &&
-                (!f.only5g || d.has5g) &&
+                (!f.only5g || d.has5g == true) &&
                 (!f.onlyWireless || ((d.wirelessW ?: 0.0) > 0.0)) &&
                 matchesOs(d, f.os) &&
                 (f.socVendors.isEmpty() || socs[d.soc]?.vendor.let { v -> v != null && v in f.socVendors }) &&

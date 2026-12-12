@@ -23,16 +23,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 object Brand {
-    const val APP_NAME = "ČEZAR Devices"
+    const val APP_NAME = "CezarDevices"
     const val DEVELOPER = "ČEZAR"
     const val TELEGRAM_HANDLE = "cezarurod"
     const val TELEGRAM_WEB = "https://t.me/cezarurod"
-    const val VERSION = "1.1.0"
+    const val VERSION = "1.2.0"
 
     /** Фирменные цвета ČEZAR. Используются только как небольшие акценты поверх Material 3. */
-    val Navy = Color(0xFF13203F)
-    val Blue = Color(0xFF1F3A78)
-    val Glow = Color(0xFF6FA8FF)
+    val Navy = Color(0xFF14101F)
+    val Blue = Color(0xFF2A1F45)
+    val Glow = Color(0xFFB69CFF)
 }
 
 /** Открывает канал в приложении Telegram, а если его нет — в браузере. */
@@ -51,16 +51,14 @@ fun openTelegram(context: Context) {
     }
 }
 
-/** Квадратная монограмма Č для шапок и экрана About. */
+/** Логотип приложения (скруглённые края встроены в картинку). */
 @Composable
 fun BrandMark(size: Dp = 40.dp, textSize: TextUnit = 22.sp, modifier: Modifier = Modifier) {
-    Box(
-        modifier.size(size).clip(RoundedCornerShape(size / 4))
-            .background(Brush.linearGradient(listOf(Brand.Navy, Brand.Blue))),
-        contentAlignment = Alignment.Center
-    ) {
-        Text("Č", color = Color.White, fontSize = textSize, fontWeight = FontWeight.Bold)
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(com.devicebase.R.drawable.brand_logo),
+        contentDescription = Brand.APP_NAME,
+        modifier = modifier.size(size)
+    )
 }
 
 @Composable

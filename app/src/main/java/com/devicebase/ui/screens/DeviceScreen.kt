@@ -90,12 +90,12 @@ fun shareText(context: android.content.Context, title: String, text: String) {
 
 fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
     appendLine("${d.fullName} (${d.year})")
-    appendLine("Общий балл DeviceBase: ${ctx.scoring.overall(d).toInt()}/100")
+    appendLine("Общий балл CezarDevices: ${ctx.scoring.overall(d).toInt()}/100")
     Specs.all.forEach { s ->
         val t = s.text(d, ctx)
         if (t != NO_DATA) appendLine("${s.label}: ${t.replace("\n", ", ")}")
     }
-    append("— DeviceBase")
+    append("— CezarDevices")
 }
 
 @Composable

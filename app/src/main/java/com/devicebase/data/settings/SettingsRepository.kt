@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode(val label: String) { SYSTEM("Системная"), LIGHT("Светлая"), DARK("Тёмная") }
 
+/** Каталог, который собирает GitHub Actions (tools/build_catalog.py) и публикует GitHub Pages. */
+const val DEFAULT_CATALOG_URL = "https://mannevral.github.io/Cezar/catalog.json"
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
@@ -20,8 +23,8 @@ data class AppSettings(
     val compact: Boolean = false,
     val animations: Boolean = true,
     val imperial: Boolean = false,
-    val autoSync: Boolean = false,
-    val remoteUrl: String = "",
+    val autoSync: Boolean = true,
+    val remoteUrl: String = DEFAULT_CATALOG_URL,
     val compareIds: List<String> = emptyList(),
     val searchHistory: List<String> = emptyList(),
     val lastSync: Long = 0L
@@ -54,8 +57,8 @@ class SettingsRepository(private val context: Context) {
             compact = p[K.compact] ?: false,
             animations = p[K.animations] ?: true,
             imperial = p[K.imperial] ?: false,
-            autoSync = p[K.autoSync] ?: false,
-            remoteUrl = p[K.remoteUrl] ?: "",
+            autoSync = p[K.autoSync] ?: true,
+            remoteUrl = p[K.remoteUrl] ?: DEFAULT_CATALOG_URL,
             compareIds = (p[K.compare] ?: "").split(",").filter { it.isNotBlank() },
             searchHistory = (p[K.history] ?: "").split("\n").filter { it.isNotBlank() },
             lastSync = p[K.lastSync] ?: 0L

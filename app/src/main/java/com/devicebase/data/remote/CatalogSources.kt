@@ -33,7 +33,7 @@ class HttpCatalogSource(private val json: Json = AppJson.instance) {
     suspend fun fetch(url: String): CatalogPayload = withContext(Dispatchers.IO) {
         val conn = URL(url).openConnection() as HttpURLConnection
         conn.connectTimeout = 10_000
-        conn.readTimeout = 15_000
+        conn.readTimeout = 90_000
         try {
             if (conn.responseCode !in 200..299) throw IOException("Сервер ответил кодом ${conn.responseCode}")
             val body = conn.inputStream.bufferedReader().use { it.readText() }

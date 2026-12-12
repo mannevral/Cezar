@@ -75,8 +75,8 @@ class Scoring(private val socs: Map<String, Soc>) {
                 (ppi?.let { frac(it, 500.0) * 25 } ?: 0.0) + oled
         }
         Category.PERFORMANCE -> {
-            val idx = soc(d)?.classIndex?.toDouble() ?: 0.0
-            idx * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15
+            // Если чип не найден в справочнике процессоров, оценки производительности нет (не ноль).
+            soc(d)?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
         }
         Category.CAMERA -> {
             if (d.cameras.isEmpty() && d.mainCameraMp == null) {
@@ -107,7 +107,7 @@ class Scoring(private val socs: Map<String, Soc>) {
                 usb.contains("2") -> 25.0
                 else -> 0.0
             }
-            (if (d.has5g) 50.0 else 0.0) + usbScore
+            (if (d.has5g == true) 50.0 else 0.0) + usbScore
         }
         Category.BODY -> {
             val ip = d.ip
@@ -160,8 +160,8 @@ class Scoring(private val socs: Map<String, Soc>) {
     fun compactness(d: Device): Double =
         frac(230.0 - d.weightG, 100.0) * 50 + frac(7.0 - d.displayInches, 1.5) * 50
 
-    fun gaming(d: Device): Double =
-        (score(d, Category.PERFORMANCE) ?: 0.0) * 0.7 + frac(d.refreshHz.toDouble(), 144.0) * 30
+    fun gaming(d: Device): Double? =
+        score(d, Category.PERFORMANCE)?.let { it * 0.7 + frac(d.refreshHz.toDouble(), 144.0) * 30 }
 
     /** Баллы общего рейтинга на каждые 100 долларов стартовой цены. */
     fun value(d: Device): Double? {

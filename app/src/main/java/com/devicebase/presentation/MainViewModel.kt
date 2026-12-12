@@ -9,7 +9,8 @@ import com.devicebase.data.local.AppDatabase
 import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
 import com.devicebase.data.remote.SeedLoader
-import com.devicebase.data.source.CatalogMerger
+import com.devicebase.data.source.CatalogIngestor
+import com.devicebase.data.sync.SyncWorker
 import com.devicebase.data.source.Normalizer
 import com.devicebase.data.source.RateLimiter
 import com.devicebase.data.source.SourceInfo
@@ -118,7 +119,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     settingsRepo.setSeedVersion(seed.version)
                 }
                 _status.value = LoadStatus.Ready
-                if (settingsRepo.settings.first().autoSync) sync(silent = true)
+                val auto = settingsRepo.settings.first().autoSync
+                SyncWorker.schedule(getApplication(), auto)
+                if (auto) sync(silent = true)
             } catch (e: Exception) {
                 _status.value = LoadStatus.Error(e.message ?: "Не удалось загрузить каталог")
             }
@@ -172,49 +175,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /**
-     * Общий путь для любых внешних данных: нормализация → проверка → слияние с локальной базой по приоритету источников.
-     * Возвращает сообщение для пользователя.
-     */
-    private suspend fun ingest(payload: CatalogPayload, defaultKind: SourceKind, defaultName: String): String {
-        val kind = SourceKind.parse(payload.sourceKind, defaultKind)
-        val name = payload.sourceName.ifBlank { defaultName }
-        val id = payload.sourceId.ifBlank { name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }.ifBlank { "source" }
-        val date = payload.updatedAt.ifBlank { LocalDate.now().toString() }
-
-        val normalized = payload.devices.map { raw ->
-            val d = Normalizer.normalize(raw)
-            d.copy(sources = (d.sources + name).distinct(), updatedAt = d.updatedAt ?: date)
-        }
-        val (valid, rejected) = normalized.partition { d ->
-            val problems = Validator.validate(d)
-            if (problems.isNotEmpty()) Log.w(TAG, "Отклонено ${d.id}: ${problems.joinToString()}")
-            problems.isEmpty()
-        }
-
-        val current = devices.value
-        val currentById = current.associateBy { it.id }
-        val merged = withContext(Dispatchers.Default) {
-            CatalogMerger.merge(
-                listOf(
-                    SourceResult(SourceInfo("local", "Локальная база", SourceKind.LOCAL), current),
-                    SourceResult(SourceInfo(id, name, kind), valid)
-                )
-            )
-        }
-        merged.conflicts.forEach {
-            Log.i(TAG, "Расхождение ${it.deviceId}.${it.field}: оставлено ${it.keptValue} (${it.keptSource}), отброшено ${it.droppedValue} (${it.droppedSource})")
-        }
-        val changed = merged.devices.filter { it != currentById[it.id] }
-        if (changed.isNotEmpty()) repo.upsertDevices(changed)
-
-        return buildString {
-            append("Обновлено устройств: ${changed.size}")
-            if (rejected.isNotEmpty()) append(", отклонено при проверке: ${rejected.size}")
-            if (merged.conflicts.isNotEmpty()) append(", расхождений между источниками: ${merged.conflicts.size}")
-            if (changed.isEmpty() && rejected.isEmpty()) append(" — данные уже актуальны")
-        }
-    }
+    private suspend fun ingest(payload: CatalogPayload, defaultKind: SourceKind, defaultName: String): String =
+        CatalogIngestor.ingest(payload, defaultKind, defaultName, devices.value, repo)
 
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
@@ -336,6 +298,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setCompact(v: Boolean) = viewModelScope.launch { settingsRepo.setCompact(v) }
     fun setAnimations(v: Boolean) = viewModelScope.launch { settingsRepo.setAnimations(v) }
     fun setImperial(v: Boolean) = viewModelScope.launch { settingsRepo.setImperial(v) }
-    fun setAutoSync(v: Boolean) = viewModelScope.launch { settingsRepo.setAutoSync(v) }
+    fun setAutoSync(v: Boolean) = viewModelScope.launch {
+        settingsRepo.setAutoSync(v)
+        SyncWorker.schedule(getApplication(), v)
+    }
     fun setRemoteUrl(v: String) = viewModelScope.launch { settingsRepo.setRemoteUrl(v) }
 }

@@ -89,11 +89,6 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable { openTelegram(context) }
                 )
-                Text(
-                    "by ${Brand.DEVELOPER} · энциклопедия смартфонов",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
             IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
         }

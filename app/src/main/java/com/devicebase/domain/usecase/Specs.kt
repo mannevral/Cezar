@@ -149,7 +149,7 @@ object Specs {
 
         // ---- Связь
         Spec("5G", Category.CONNECTIVITY, "Поддержка сетей пятого поколения в этой версии устройства.", Direction.HIGHER,
-            { d, _ -> if (d.has5g) 1.0 else 0.0 }, { d, _ -> if (d.has5g) "Да" else "Нет" }),
+            { d, _ -> d.has5g?.let { if (it) 1.0 else 0.0 } }, { d, _ -> when (d.has5g) { true -> "Да"; false -> "Нет"; null -> NO_DATA } }),
         Spec("Порт USB", Category.CONNECTIVITY,
             "Тип и версия порта. USB 3.x быстрее копирует файлы, чем USB 2.0.", Direction.NONE,
             { _, _ -> null }, { d, _ -> d.usb ?: NO_DATA }),

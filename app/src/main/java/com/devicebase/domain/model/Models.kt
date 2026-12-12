@@ -39,7 +39,8 @@ data class Device(
     val ip: String? = null,
     val frame: String? = null,
     val back: String? = null,
-    val has5g: Boolean = true,
+    /** null — в источнике не указано. */
+    val has5g: Boolean? = true,
     val usb: String? = null,
     val os: String,
     val updateYears: Int? = null,
