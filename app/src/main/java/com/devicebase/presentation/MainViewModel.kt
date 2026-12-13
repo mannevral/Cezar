@@ -220,6 +220,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 say(if (changed + rejected == 0) "Каталог уже актуален или не содержит новых записей" else "Обновлено: $changed, отклонено: $rejected")
                 settingsRepo.setLastSync(System.currentTimeMillis())
+                refreshCatalogMetadata()
             } catch (e: Exception) {
                 Log.w(TAG, "Синхронизация не удалась", e)
                 say("Не удалось обновить: ${e.message ?: "нет соединения"}. Показаны сохранённые данные.")
