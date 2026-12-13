@@ -9,6 +9,8 @@ import com.devicebase.data.local.AppDatabase
 import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
 import com.devicebase.data.remote.SeedLoader
+import com.devicebase.data.remote.StreamCatalogMeta
+import com.devicebase.data.remote.StreamingCatalogReader
 import com.devicebase.data.source.CatalogIngestor
 import com.devicebase.data.sync.SyncWorker
 import com.devicebase.data.source.Normalizer
@@ -115,12 +117,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             _status.value = LoadStatus.Loading
             try {
-                val seed = withContext(Dispatchers.IO) { SeedLoader.load(getApplication(), json) }
-                _socs.value = withContext(Dispatchers.IO) { mergeSocs(seed.socs, loadCachedSocs()) }
-                if (repo.deviceCount() == 0 || settingsRepo.seedVersion() < seed.version) {
-                    repo.upsertDevices(seed.devices)
-                    settingsRepo.setSeedVersion(seed.version)
+                var shouldSeed = false
+                var seedVersion = 1
+                val cached = withContext(Dispatchers.IO) { loadCachedSocs() }
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().assets.open("catalog.json").use { input ->
+                        StreamingCatalogReader.read(
+                            input = input,
+                            json = json,
+                            onMeta = { meta ->
+                                seedVersion = meta.version
+                                shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version
+                            },
+                            onDevices = { batch -> if (shouldSeed) repo.upsertDevices(batch) },
+                            onSocs = { batch -> _socs.value = mergeSocs(_socs.value, batch) }
+                        )
+                    }
                 }
+                _socs.value = withContext(Dispatchers.Default) { mergeSocs(_socs.value, cached) }
+                if (shouldSeed) settingsRepo.setSeedVersion(seedVersion)
                 _status.value = LoadStatus.Ready
                 val auto = settingsRepo.settings.first().autoSync
                 SyncWorker.schedule(getApplication(), auto)
@@ -146,13 +161,32 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
             refreshing.value = true
             try {
-                val payload = withRetry { rateLimiter.acquire(); remote.fetch(url) }
-                if (payload.devices.isEmpty()) {
-                    say("Источник ответил, но не прислал устройств")
-                } else {
-                    say(ingest(payload, SourceKind.AGGREGATOR, "Удалённый каталог"))
-                    settingsRepo.setLastSync(System.currentTimeMillis())
+                var meta = StreamCatalogMeta()
+                var changed = 0
+                var rejected = 0
+                withRetry {
+                    rateLimiter.acquire()
+                    remote.fetchStream(
+                        url = url,
+                        onMeta = { meta = it },
+                        onBatch = { batch ->
+                            val counts = CatalogIngestor.ingestBatch(batch, meta, SourceKind.AGGREGATOR, "Удалённый каталог", repo)
+                            changed += counts.first
+                            rejected += counts.second
+                        },
+                        onSocs = { batch ->
+                            val merged = mergeSocs(_socs.value, batch)
+                            _socs.value = merged
+                            withContext(Dispatchers.IO) {
+                                java.io.File(getApplication<Application>().filesDir, SOC_CACHE).writeText(
+                                    json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Soc.serializer()), merged)
+                                )
+                            }
+                        }
+                    )
                 }
+                say(if (changed + rejected == 0) "Каталог уже актуален или не содержит новых записей" else "Обновлено: $changed, отклонено: $rejected")
+                settingsRepo.setLastSync(System.currentTimeMillis())
             } catch (e: Exception) {
                 Log.w(TAG, "Синхронизация не удалась", e)
                 say("Не удалось обновить: ${e.message ?: "нет соединения"}. Показаны сохранённые данные.")
@@ -165,12 +199,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun importCatalog(uri: Uri) {
         viewModelScope.launch {
             try {
-                val text = withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.bufferedReader()?.use { it.readText() } ?: error("Не удалось открыть файл")
+                var meta = StreamCatalogMeta()
+                var changed = 0
+                var rejected = 0
+                withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                        StreamingCatalogReader.read(
+                            input = input,
+                            json = json,
+                            onMeta = { meta = it },
+                            onDevices = { batch ->
+                                val counts = CatalogIngestor.ingestBatch(batch, meta, SourceKind.MANUAL, "Импорт из файла", repo)
+                                changed += counts.first
+                                rejected += counts.second
+                            },
+                            onSocs = { batch -> _socs.value = mergeSocs(_socs.value, batch) }
+                        )
+                    } ?: error("Не удалось открыть файл")
                 }
-                val payload = json.decodeFromString(CatalogPayload.serializer(), text)
-                say(ingest(payload, SourceKind.MANUAL, "Импорт из файла"))
+                say("Импорт завершён: обновлено $changed, отклонено $rejected")
             } catch (e: Exception) {
                 Log.w(TAG, "Импорт не удался", e)
                 say("Ошибка импорта: ${e.message ?: "неверный формат файла"}")
@@ -341,6 +388,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setAccent(v: Int) = viewModelScope.launch { settingsRepo.setAccent(v) }
     fun setCompact(v: Boolean) = viewModelScope.launch { settingsRepo.setCompact(v) }
     fun setAnimations(v: Boolean) = viewModelScope.launch { settingsRepo.setAnimations(v) }
+    fun setLightMode(v: Boolean) = viewModelScope.launch { settingsRepo.setLightMode(v) }
     fun setImperial(v: Boolean) = viewModelScope.launch { settingsRepo.setImperial(v) }
     fun setAutoSync(v: Boolean) = viewModelScope.launch {
         settingsRepo.setAutoSync(v)
