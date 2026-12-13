@@ -53,6 +53,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onEach
 import androidx.navigation.NavHostController
 import com.devicebase.domain.usecase.FinderCriteria
 import com.devicebase.domain.usecase.Focus
@@ -235,8 +237,8 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val allBrands by vm.catalogBrands.collectAsStateWithLifecycle()
     val pad = LocalPad.current
 
     var useBudget by remember { mutableStateOf(false) }
@@ -258,10 +260,13 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
         minRamGb = minRam ?: 0,
         minStorageGb = minStorage ?: 0
     )
-    val results = rememberAsync(emptyList<com.devicebase.domain.usecase.FinderResult>(), devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
-        SmartphoneFinder.findTop(devices, criteria, scoring, 10)
+    var calculating by remember { mutableStateOf(false) }
+    val resultsFlow = remember(criteria, scoring) {
+        vm.findRecommendations(criteria)
+            .onStart { calculating = true }
+            .onEach { calculating = false }
     }
-    val allBrands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val results by resultsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Подбор смартфона", nav)
@@ -312,7 +317,14 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
                 )
             }
-            if (results.isEmpty()) {
+            if (results.isEmpty() && calculating) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                        Text("Сканируем каталог пакетами и рассчитываем рекомендации…", Modifier.padding(top = 12.dp))
+                    }
+                }
+            } else if (results.isEmpty()) {
                 item { EmptyState("Ничего не подошло", "Увеличьте бюджет, уберите бренды или снизьте требования к памяти.") }
             }
             itemsIndexed(results, key = { _, r -> r.device.id }) { i, r ->
