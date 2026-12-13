@@ -398,7 +398,7 @@ def parse_soc_rows(page):
         flat = " ".join(rest.split("\n"))
         antutu = first(r"\b(\d{5,8})\b", flat)
         gb = first(r"\b(\d{3,4})\s*/\s*(\d{3,5})\b", flat)
-        rating = first(r"\b(\d{2,3})\b", flat[:antutu.start()] if antutu else flat)
+        rating = first(r"\b(\d{2,3})\b", flat[:antutu.start()]) if antutu else None
         cores = first(r"\b(\d{1,2})\s*\(([\d+]+)\)", flat)
         rec = {
             "slug": m.group(1), "name": name,
