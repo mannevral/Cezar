@@ -44,7 +44,7 @@ object Specs {
     val all: List<Spec> = listOf(
         // ---- Общее
         Spec("Год выпуска", null, "Год анонса или начала продаж устройства.", Direction.NONE,
-            { d, _ -> d.year.toDouble() }, { d, _ -> d.year.toString() }),
+            { d, _ -> d.year.toDouble().takeIf { it > 0 } }, { d, _ -> d.year.takeIf { it > 0 }?.toString() ?: NO_DATA }),
         Spec("Цена при выпуске", null,
             "Стартовая цена в США в долларах, если она известна. Региональные цены отличаются.", Direction.LOWER,
             { d, _ -> d.launchPriceUsd?.toDouble() },
@@ -53,10 +53,10 @@ object Specs {
         // ---- Дисплей
         Spec("Диагональ", Category.DISPLAY,
             "Размер экрана по диагонали в дюймах. Больше — удобнее смотреть видео, меньше — компактнее телефон.",
-            Direction.NONE, { d, _ -> d.displayInches }, { d, _ -> "${d.displayInches.fmt(2)}″" }),
+            Direction.NONE, { d, _ -> d.displayInches.takeIf { it > 0.0 } }, { d, _ -> d.displayInches.takeIf { it > 0.0 }?.let { "${it.fmt(2)}″" } ?: NO_DATA }),
         Spec("Разрешение", Category.DISPLAY,
             "Количество пикселей экрана по вертикали и горизонтали. Чем больше, тем чётче изображение.",
-            Direction.NONE, { _, _ -> null }, { d, _ -> d.resolution.replace("x", " × ") }),
+            Direction.NONE, { _, _ -> null }, { d, _ -> d.resolution.takeIf { it != "Нет данных" && it.isNotBlank() }?.replace("x", " × ") ?: NO_DATA }),
         Spec("Плотность пикселей", Category.DISPLAY,
             "Пикселей на дюйм (ppi), рассчитана из разрешения и диагонали. Выше 400 ppi отдельные пиксели почти не видны.",
             Direction.HIGHER, { d, c -> c.scoring.pixelsPerInch(d) },
@@ -119,7 +119,7 @@ object Specs {
         // ---- Аккумулятор
         Spec("Ёмкость аккумулятора", Category.BATTERY,
             "Ёмкость в мАч. Реальная автономность зависит ещё от экрана и процессора, поэтому сравнивать лучше устройства одного класса.",
-            Direction.HIGHER, { d, _ -> d.batteryMah.toDouble() }, { d, _ -> "${d.batteryMah} мАч" }),
+            Direction.HIGHER, { d, _ -> d.batteryMah.toDouble().takeIf { it > 0 } }, { d, _ -> d.batteryMah.takeIf { it > 0 }?.let { "$it мАч" } ?: NO_DATA }),
 
         // ---- Зарядка
         Spec("Проводная зарядка", Category.CHARGING,
@@ -137,8 +137,8 @@ object Specs {
         Spec("Толщина", Category.BODY, "Толщина корпуса. Тоньше — удобнее в кармане.", Direction.LOWER,
             { d, _ -> d.thicknessMm }, { d, c -> len(d.thicknessMm, c) }),
         Spec("Вес", Category.BODY, "Масса устройства. Легче — удобнее держать одной рукой.", Direction.LOWER,
-            { d, _ -> d.weightG.toDouble() },
-            { d, c -> if (c.units == UnitSystem.IMPERIAL) "${(d.weightG / 28.3495).fmt(1)} унции" else "${d.weightG} г" }),
+            { d, _ -> d.weightG.toDouble().takeIf { it > 0 } },
+            { d, c -> d.weightG.takeIf { it > 0 }?.let { if (c.units == UnitSystem.IMPERIAL) "${(it / 28.3495).fmt(1)} унции" else "$it г" } ?: NO_DATA }),
         Spec("Защита от воды и пыли", Category.BODY,
             "Стандарт IP: первая цифра — пыль, вторая — вода. IP68 выдерживает погружение, IP54 — только брызги.",
             Direction.HIGHER, { d, c -> c.scoring.ipRank(d.ip) }, { d, _ -> d.ip ?: NO_DATA }),
