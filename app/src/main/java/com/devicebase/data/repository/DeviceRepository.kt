@@ -179,7 +179,7 @@ class DeviceRepository(
         kind: RatingKind, ascending: Boolean, brands: Set<String>,
         yearFrom: Int?, minPrice: Int?, maxPrice: Int?
     ): Flow<PagingData<RatedDevice>> = Pager(
-        config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, enablePlaceholders = false)
+        config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, maxSize = 250, enablePlaceholders = false)
     ) {
         deviceDao.ratingPaging(kind.name, ascending, brands.joinToString(","), yearFrom, minPrice, maxPrice)
     }.flow.map { page ->
