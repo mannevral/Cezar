@@ -48,6 +48,9 @@ interface DeviceDao {
     @Query("SELECT COUNT(*) FROM devices")
     suspend fun count(): Int
 
+    @Query("SELECT * FROM devices WHERE id IN (:ids)")
+    suspend fun findByIds(ids: List<String>): List<DeviceEntity>
+
     @Upsert
     suspend fun upsertAll(items: List<DeviceEntity>)
 }
