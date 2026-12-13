@@ -1,6 +1,7 @@
 package com.devicebase.data.local
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -26,25 +27,25 @@ data class DeviceEntity(
     val year: Int,
     val json: String,
     val launchPriceUsd: Int? = null,
-    val displayInches: Double = 0.0,
+    @ColumnInfo(defaultValue = "0") val displayInches: Double = 0.0,
     val refreshHz: Int? = null,
-    val maxRam: Int = 0,
-    val maxStorage: Int = 0,
-    val batteryMah: Int = 0,
+    @ColumnInfo(defaultValue = "0") val maxRam: Int = 0,
+    @ColumnInfo(defaultValue = "0") val maxStorage: Int = 0,
+    @ColumnInfo(defaultValue = "0") val batteryMah: Int = 0,
     val wiredW: Double? = null,
     val wirelessW: Double? = null,
     val ip: String? = null,
     val has5g: Boolean? = null,
-    val os: String = "Нет данных",
+    @ColumnInfo(defaultValue = "'Нет данных'") val os: String = "Нет данных",
     val frame: String? = null,
-    val resolution: String = "Нет данных",
+    @ColumnInfo(defaultValue = "'Нет данных'") val resolution: String = "Нет данных",
     val antutu: Int? = null,
     val nrScore: Int? = null,
     val nrPerformance: Int? = null,
     val nrCamera: Int? = null,
     val mainCameraMp: Int? = null,
-    val soc: String = "Нет данных",
-    val searchText: String = ""
+    @ColumnInfo(defaultValue = "'Нет данных'") val soc: String = "Нет данных",
+    @ColumnInfo(defaultValue = "''") val searchText: String = ""
 )
 
 @Entity(tableName = "user_data")
