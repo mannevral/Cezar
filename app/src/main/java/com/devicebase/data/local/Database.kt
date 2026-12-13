@@ -126,6 +126,10 @@ interface DeviceDao {
               (instr(',' || :socVendorsCsv || ',', ',Google,') > 0 AND soc LIKE '%Tensor%'))
           AND (:resolutionMin IS NULL OR CAST(substr(resolution, instr(resolution, 'x') + 1) AS INTEGER) >= :resolutionMin)
         ORDER BY
+          CASE WHEN :sort = 'NEWEST' AND :query != '' AND brand LIKE :query || '%' THEN 0
+               WHEN :sort = 'NEWEST' AND :query != '' AND name LIKE :query || '%' THEN 1
+               WHEN :sort = 'NEWEST' AND :query != '' THEN 2 ELSE 0 END ASC,
+          CASE WHEN :sort = 'PRICE_ASC' AND launchPriceUsd IS NULL THEN 1 ELSE 0 END ASC,
           CASE WHEN :sort = 'PRICE_ASC' THEN launchPriceUsd END ASC,
           CASE WHEN :sort = 'PRICE_DESC' THEN launchPriceUsd END DESC,
           CASE WHEN :sort = 'PERFORMANCE' THEN COALESCE(antutu, nrPerformance * 50000, 0) END DESC,
