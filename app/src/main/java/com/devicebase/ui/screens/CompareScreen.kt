@@ -97,6 +97,8 @@ private sealed interface TableItem {
 fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val enrichingIds by vm.enrichingDeviceIds.collectAsStateWithLifecycle()
+    val isEnriching = settings.compareIds.any { it in enrichingIds }
     val saved by vm.savedComparisons.collectAsStateWithLifecycle()
     val lookupIds = remember(settings.compareIds, saved) {
         (settings.compareIds + saved.flatMap { it.deviceIds }).distinct()
@@ -134,6 +136,13 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
             }
             if (selected.isNotEmpty()) {
                 IconButton(onClick = { vm.setCompare(emptyList()) }) { Icon(Icons.Filled.Delete, "Очистить") }
+            }
+        }
+
+        if (isEnriching) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                Text("  Загружаем характеристики из источников…", style = MaterialTheme.typography.bodySmall)
             }
         }
 
