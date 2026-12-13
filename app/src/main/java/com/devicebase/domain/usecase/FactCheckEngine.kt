@@ -11,7 +11,7 @@ enum class FactCheckLevel(val label: String) {
 data class FactCheckReport(
     val level: FactCheckLevel,
     val confidence: Int,
-    val independentSources: List<String>,
+    val recognizedSources: List<String>,
     val findings: List<String>,
     val cameraEvidenceLevel: FactCheckLevel,
     val cameraNote: String
@@ -88,7 +88,7 @@ object FactCheckEngine {
         return FactCheckReport(
             level = level,
             confidence = confidence,
-            independentSources = groups,
+            recognizedSources = groups,
             findings = findings,
             cameraEvidenceLevel = cameraLevel,
             cameraNote = cameraNote
