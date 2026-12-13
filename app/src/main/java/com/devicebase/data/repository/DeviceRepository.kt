@@ -23,6 +23,7 @@ class DeviceRepository(
 ) {
     // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
     // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
     val devices: Flow<List<Device>> = deviceDao.observeAll().debounce(400).map { list ->
         list.mapNotNull { e ->
             runCatching { json.decodeFromString(Device.serializer(), e.json) }.getOrNull()
