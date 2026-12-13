@@ -3,25 +3,29 @@ package com.devicebase.data.repository
 import com.devicebase.data.local.ComparisonDao
 import com.devicebase.data.local.DeviceDao
 import com.devicebase.data.local.DeviceEntity
+import com.devicebase.data.local.DeviceRatingEntity
+import com.devicebase.data.local.RatingCacheStateEntity
 import com.devicebase.data.local.SavedComparisonEntity
 import com.devicebase.data.local.UserDao
 import com.devicebase.data.local.UserDataEntity
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.model.CatalogFilter
 import com.devicebase.domain.model.SortOption
+import com.devicebase.domain.usecase.RatingKind
+import com.devicebase.domain.usecase.Scoring
 import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
 import androidx.paging.filter
-import kotlinx.coroutines.flow.map
 import com.devicebase.domain.model.SavedComparison
 import com.devicebase.domain.model.UserData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class DeviceRepository(
     private val deviceDao: DeviceDao,
@@ -29,6 +33,7 @@ class DeviceRepository(
     private val comparisonDao: ComparisonDao,
     private val json: Json
 ) {
+    private val ratingBuildMutex = Mutex()
     // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
     // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -48,7 +53,10 @@ class DeviceRepository(
 
     /** Добавляет/обновляет устройства каталога. Данные пользователя при этом не затрагиваются. */
     suspend fun upsertDevices(devices: List<Device>) {
-        // Keep SQLite bind/transaction sizes bounded for imports containing tens of thousands of rows.
+        if (devices.isEmpty()) return
+        // Any catalog mutation invalidates materialized ranking indexes.
+        deviceDao.clearRatings()
+        deviceDao.clearRatingStates()
         devices.chunked(200).forEach { batch ->
             deviceDao.upsertAll(batch.map { it.toEntity() })
         }
@@ -88,6 +96,47 @@ class DeviceRepository(
 
     suspend fun brands(): List<String> = deviceDao.brands()
     suspend fun maxYear(): Int = deviceDao.maxYear()
+
+    data class RatedDevice(val device: Device, val value: Double)
+
+    /** Build the selected rating index incrementally; only one small decoded batch exists at a time. */
+    suspend fun ensureRatingIndex(kind: RatingKind, scoring: Scoring) = ratingBuildMutex.withLock {
+        val total = deviceDao.count()
+        val cached = deviceDao.ratingCacheState(kind.name)
+        val scoringKey = scoring.hashCode()
+        if (cached?.deviceCount == total && cached.scoringKey == scoringKey) return@withLock
+        deviceDao.clearRatings()
+        deviceDao.clearRatingStates()
+        var offset = 0
+        while (offset < total) {
+            val rows = deviceDao.pageAll(offset, 200)
+            if (rows.isEmpty()) break
+            val ratings = rows.mapNotNull { row ->
+                runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
+                    ?.let { device -> scoring.rating(device, kind)?.let { DeviceRatingEntity(kind.name, device.id, it) } }
+            }
+            if (ratings.isNotEmpty()) deviceDao.upsertRatings(ratings)
+            offset += rows.size
+        }
+        deviceDao.setRatingCacheState(RatingCacheStateEntity(kind.name, total, scoringKey))
+    }
+
+    fun pagedRatings(
+        kind: RatingKind, ascending: Boolean, brands: Set<String>,
+        yearFrom: Int?, minPrice: Int?, maxPrice: Int?
+    ): Flow<PagingData<RatedDevice>> = Pager(
+        config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, enablePlaceholders = false)
+    ) {
+        deviceDao.ratingPaging(kind.name, ascending, brands.joinToString(","), yearFrom, minPrice, maxPrice)
+    }.flow.map { page ->
+        page.map { row ->
+            RatedDevice(
+                device = runCatching { json.decodeFromString(Device.serializer(), row.device.json) }.getOrNull()
+                    ?: Device(id = row.device.id, brand = row.device.brand, name = row.device.name, year = row.device.year),
+                value = row.ratingValue
+            )
+        }
+    }
 
     suspend fun findDevices(ids: List<String>): List<Device> {
         if (ids.isEmpty()) return emptyList()
