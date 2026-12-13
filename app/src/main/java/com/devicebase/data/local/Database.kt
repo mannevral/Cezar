@@ -90,6 +90,7 @@ data class DeviceRatingRow(
 )
 
 data class BrandCountRow(val brand: String, val count: Int)
+data class SocDeviceCountRow(val soc: String, val count: Int)
 
 @Dao
 interface DeviceDao {
@@ -107,6 +108,12 @@ interface DeviceDao {
 
     @Query("SELECT * FROM devices WHERE brand = :brand AND series = :series ORDER BY year DESC LIMIT :limit")
     suspend fun devicesBySeries(brand: String, series: String, limit: Int): List<DeviceEntity>
+
+    @Query("SELECT soc, COUNT(*) AS count FROM devices GROUP BY soc ORDER BY count DESC")
+    suspend fun socDeviceCounts(): List<SocDeviceCountRow>
+
+    @Query("SELECT * FROM devices WHERE soc = :soc ORDER BY year DESC, brand COLLATE NOCASE, name COLLATE NOCASE")
+    fun socPaging(soc: String): PagingSource<Int, DeviceEntity>
 
     @Query("""
         SELECT * FROM devices
