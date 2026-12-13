@@ -53,10 +53,18 @@ class GsmArenaDeviceSource {
             val value = row.selectFirst("td.nfo")?.text()?.trim().orEmpty()
             if (key.isNotBlank() && value.isNotBlank()) rows["${section} ${norm(key)}".trim()] = value
         }
+        fun fieldIn(sectionName: String, vararg labels: String): String? {
+            val sectionKey = norm(sectionName)
+            val wanted = labels.map(::norm)
+            return rows.entries.firstOrNull { (key, _) ->
+                key.startsWith("$sectionKey ") &&
+                    wanted.any { key == "$sectionKey $it" || key.endsWith(" $it") }
+            }?.value
+        }
         fun field(vararg labels: String): String? {
             val wanted = labels.map(::norm)
-            return rows.entries.firstOrNull { (k, _) ->
-                wanted.any { k == it || k.endsWith(" $it") || k.contains(" $it ") }
+            return rows.entries.firstOrNull { (key, _) ->
+                wanted.any { key.endsWith(" $it") || key == it }
             }?.value
         }
         fun int(raw: String?, range: IntRange): Int? =
@@ -68,29 +76,29 @@ class GsmArenaDeviceSource {
             val nums = Regex("\\d+(?:\\.\\d+)?").findAll(raw.orEmpty()).mapNotNull { it.value.toDoubleOrNull() }.toList()
             return Triple(nums.getOrNull(0)?.takeIf { it in 70.0..250.0 }, nums.getOrNull(1)?.takeIf { it in 30.0..150.0 }, nums.getOrNull(2)?.takeIf { it in 1.0..25.0 })
         }
-        val chipsetFull = field("Chipset")?.trim()
+        val chipsetFull = fieldIn("Platform", "Chipset")?.trim()
         val chipset = chipsetFull?.substringBefore(" (")?.trim()
             ?.takeIf { Regex("(?i)(Snapdragon|Dimensity|Helio|Exynos|Tensor|Kirin|Unisoc|Apple|Bionic|XRING)").containsMatchIn(it) }
-        val displayType = field("Type")?.takeIf { Regex("(?i)(AMOLED|OLED|IPS|LCD|LTPO|TFT|Retina)").containsMatchIn(it) }
-        val size = decimal(field("Size"), 3.0, 11.5)
+        val displayType = fieldIn("Display", "Type")?.takeIf { Regex("(?i)(AMOLED|OLED|IPS|LCD|LTPO|TFT|Retina)").containsMatchIn(it) }
+        val size = decimal(fieldIn("Display", "Size"), 3.0, 11.5)
         val displayLine = rows.entries.firstOrNull { it.key == "display display" || it.key == "display type" }?.value.orEmpty()
         val peakNits = Regex("(?i)(\\d{3,4})\\s*nits?").find(displayLine)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 100..10000 }
-        val resolution = field("Resolution")?.let {
+        val resolution = fieldIn("Display", "Resolution")?.let {
             Regex("(\\d{3,4})\\s*[x×]\\s*(\\d{3,4})").find(it)?.let { m ->
                 "${maxOf(m.groupValues[1].toInt(), m.groupValues[2].toInt())}x${minOf(m.groupValues[1].toInt(), m.groupValues[2].toInt())}"
             }
         }
-        val hz = rows.entries.firstOrNull { it.key.startsWith("display ") && it.value.contains("Hz", true) }?.value?.let { int(it, 30..250) }
-        val battery = rows.entries.firstOrNull { it.key.startsWith("battery ") && it.value.contains("mAh", true) }?.value?.let { int(it, 1000..12000) }
-        val weight = int(field("Weight"), 70..800)
+        val hz = fieldIn("Display", "Type")?.let { Regex("(?i)(\\d{2,3})\\s*Hz").find(it)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 30..250 }
+        val battery = fieldIn("Battery", "Type")?.let { int(it, 1000..12000) }
+        val weight = int(fieldIn("Body", "Weight"), 70..800)
         val dims = dimensions()
-        val internal = field("Internal").orEmpty()
+        val internal = fieldIn("Memory", "Internal").orEmpty()
         // GSMArena publishes RAM and internal storage in separate rows. Reading RAM
         // from the "Internal" row silently returned an empty list on most phones.
-        val ramText = field("RAM").orEmpty()
+        val ramText = fieldIn("Memory", "RAM").orEmpty()
         val ram = Regex("(?i)(\\d{1,2})\\s*GB").findAll(ramText).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 1..64 }.distinct().sorted().toList()
         val storage = Regex("(?i)(\\d{2,4})\\s*GB").findAll(internal).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 16..4096 }.distinct().sorted().toList()
-        val mainCameraText = rows.entries.firstOrNull { it.key.startsWith("main camera single") || it.key.startsWith("main camera dual") || it.key.startsWith("main camera triple") || it.key.startsWith("main camera quad") }?.value
+        val mainCameraText = fieldIn("Main Camera", "Single", "Dual", "Triple", "Quad")
         val mainCamera = mainCameraText?.let { int(it, 2..300) }
             ?: rows.entries.firstOrNull { it.key.startsWith("main camera") }?.value?.let { int(it, 2..300) }
         val cameraModules = rows.entries.filter { (key, _) ->
@@ -99,19 +107,19 @@ class GsmArenaDeviceSource {
         }.map { (key, value) ->
             (if (key.startsWith("main camera")) "Основная" else "Фронтальная") + ": " + value
         }.distinct()
-        val os = field("OS")?.takeIf { Regex("(?i)(Android|iOS)").containsMatchIn(it) }
+        val os = fieldIn("Platform", "OS")?.takeIf { Regex("(?i)(Android|iOS)").containsMatchIn(it) }
         val ip = rows.entries.firstOrNull { it.key.contains("protection") || it.key.contains("water") }?.value
             ?.let { Regex("(?i)IP\\d{2}(?:/IP\\d{2})?").find(it)?.value }
         val fiveG = field("Technology")?.contains("5G", true)
-        val usb = field("USB")?.takeIf { it.contains("USB", true) }
-        val gpu = field("GPU")
-        val cpu = field("CPU")
-        val announced = field("Announced") ?: field("Status")
+        val usb = fieldIn("Comms", "USB")?.takeIf { it.contains("USB", true) }
+        val gpu = fieldIn("Platform", "GPU")
+        val cpu = fieldIn("Platform", "CPU")
+        val announced = fieldIn("Launch", "Announced") ?: fieldIn("Launch", "Status")
         val year = announced?.let { Regex("(20\\d{2})").find(it)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 2005..2035 }
-        val build = field("Build").orEmpty()
+        val build = fieldIn("Body", "Build").orEmpty()
         val frame = Regex("(?i)(aluminum|aluminium|titanium|stainless steel|plastic)").find(build)?.value
         val back = build.split(",").lastOrNull()?.trim()?.takeIf { it.isNotBlank() }
-        val chargingText = rows.entries.firstOrNull { it.key.startsWith("battery charging") }?.value.orEmpty()
+        val chargingText = fieldIn("Battery", "Charging").orEmpty()
         val wiredW = Regex("(?i)(\\d{1,3})\\s*W").find(chargingText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 }
         val antutu = rows.entries.firstOrNull { it.key.contains("performance") }?.value
         val nm = chipsetFull?.let { Regex("(?i)(\\d{1,2})\\s*nm").find(it)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 1..10 }
