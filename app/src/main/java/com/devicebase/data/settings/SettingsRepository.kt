@@ -22,6 +22,7 @@ data class AppSettings(
     val accentIndex: Int = 0,
     val compact: Boolean = false,
     val animations: Boolean = true,
+    val lightMode: Boolean = false,
     val imperial: Boolean = false,
     val autoSync: Boolean = true,
     val remoteUrl: String = DEFAULT_CATALOG_URL,
@@ -40,6 +41,7 @@ class SettingsRepository(private val context: Context) {
         val accent = intPreferencesKey("accent")
         val compact = booleanPreferencesKey("compact")
         val animations = booleanPreferencesKey("animations")
+        val lightMode = booleanPreferencesKey("light_mode")
         val imperial = booleanPreferencesKey("imperial")
         val autoSync = booleanPreferencesKey("auto_sync")
         val remoteUrl = stringPreferencesKey("remote_url")
@@ -56,6 +58,7 @@ class SettingsRepository(private val context: Context) {
             accentIndex = p[K.accent] ?: 0,
             compact = p[K.compact] ?: false,
             animations = p[K.animations] ?: true,
+            lightMode = p[K.lightMode] ?: false,
             imperial = p[K.imperial] ?: false,
             autoSync = p[K.autoSync] ?: true,
             remoteUrl = p[K.remoteUrl] ?: DEFAULT_CATALOG_URL,
@@ -77,6 +80,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAccent(v: Int) = edit { it[K.accent] = v }
     suspend fun setCompact(v: Boolean) = edit { it[K.compact] = v }
     suspend fun setAnimations(v: Boolean) = edit { it[K.animations] = v }
+    suspend fun setLightMode(v: Boolean) = edit { it[K.lightMode] = v }
     suspend fun setImperial(v: Boolean) = edit { it[K.imperial] = v }
     suspend fun setAutoSync(v: Boolean) = edit { it[K.autoSync] = v }
     suspend fun setRemoteUrl(v: String) = edit { it[K.remoteUrl] = v.trim() }
