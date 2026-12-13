@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
  * Чем больше priority, тем выше доверие.
  */
 enum class SourceKind(val priority: Int, val label: String) {
+    PREFERRED_AGGREGATOR(5, "Приоритетный агрегатор характеристик"),
     OFFICIAL(4, "Официальный сайт производителя"),
     MEASURED(3, "Независимые измерения"),
     AGGREGATOR(2, "Агрегатор характеристик"),
