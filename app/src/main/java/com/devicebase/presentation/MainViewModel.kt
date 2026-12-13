@@ -296,22 +296,42 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val afterNano = withContext(Dispatchers.IO) {
                     repo.findDevices(listOf(id)).firstOrNull()
                 } ?: normalized
-                val gsm = runCatching {
+                val gsmData = runCatching {
                     rateLimiter.acquire()
                     gsmArenaDetails.fetch(afterNano)
                 }.onFailure { Log.w(TAG, "GSMArena недоступен для $id", it) }.getOrNull()
-                if (gsm != null) {
+                if (gsmData != null) {
                     val meta = StreamCatalogMeta(
                         source = "GSMArena",
                         sourceId = "gsmarena-online",
                         sourceName = "GSMArena (онлайн)",
-                        sourceKind = SourceKind.AGGREGATOR.name,
+                        sourceKind = SourceKind.MEASURED.name,
                         updatedAt = LocalDate.now().toString()
                     )
-                    CatalogIngestor.ingestBatch(
-                        listOf(gsm), meta, SourceKind.AGGREGATOR,
+                    val counts = CatalogIngestor.ingestBatch(
+                        listOf(gsmData.device), meta, SourceKind.MEASURED,
                         "GSMArena (онлайн)", repo
                     )
+                    Log.i(TAG, "GSMArena $id: обновлено записей=${counts.first}, отклонено=${counts.second}")
+                    // SoC metadata is a separate catalogue used by the detail page and ratings.
+                    // Updating Device.soc alone does not populate CPU cores, process, CPU layout or GPU.
+                    gsmData.soc?.let { onlineSoc ->
+                        val mergedSocs = withContext(Dispatchers.Default) {
+                            mergeSocs(_socs.value, listOf(onlineSoc))
+                        }
+                        _socs.value = mergedSocs
+                        withContext(Dispatchers.IO) {
+                            java.io.File(getApplication<Application>().filesDir, SOC_CACHE).writeText(
+                                json.encodeToString(
+                                    kotlinx.serialization.builtins.ListSerializer(Soc.serializer()),
+                                    mergedSocs
+                                )
+                            )
+                        }
+                        Log.i(TAG, "GSMArena SoC ${onlineSoc.name}: обновлён справочник процессоров")
+                    }
+                } else {
+                    Log.w(TAG, "GSMArena не вернул спецификации для $id (${afterNano.fullName})")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
