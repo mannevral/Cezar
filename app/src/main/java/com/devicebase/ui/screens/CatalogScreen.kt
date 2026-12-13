@@ -73,7 +73,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
     var showFilters by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
     val brands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
-    val years = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2018..m).toList() }
+    val years = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2005..m).toList() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         OutlinedTextField(
