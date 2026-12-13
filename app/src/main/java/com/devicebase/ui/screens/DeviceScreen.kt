@@ -533,11 +533,12 @@ private fun FactCheckCard(d: Device) {
             Text("Фактчекинг Cezar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Достоверность данных: ", style = MaterialTheme.typography.bodyMedium)
-                Text("${report.level.label} · ${report.confidence}/100", color = levelColor, fontWeight = FontWeight.SemiBold)
+                Text("Статус проверки: ", style = MaterialTheme.typography.bodyMedium)
+                Text(report.level.label, color = levelColor, fontWeight = FontWeight.SemiBold)
             }
             if (report.recognizedSources.isNotEmpty()) {
                 Text("Распознанные источники: ${report.recognizedSources.joinToString()}", style = MaterialTheme.typography.bodySmall)
+            Text("Поля с установленным происхождением: ${report.fieldCoverage}%. Это полнота атрибуции, а не вероятность истинности.", style = MaterialTheme.typography.bodySmall)
             }
             report.findings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
