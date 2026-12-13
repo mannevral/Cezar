@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.Soc
 import com.devicebase.presentation.MainViewModel
@@ -62,7 +63,7 @@ import com.devicebase.ui.openDevice
 @Composable
 fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
     val socs by vm.socs.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val counts by vm.socDeviceCounts.collectAsStateWithLifecycle()
     val pad = LocalPad.current
     var vendor by remember { mutableStateOf<String?>(null) }
     var picked by remember { mutableStateOf(listOf<String>()) }
@@ -91,7 +92,7 @@ fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
                 item { EmptyState("Нет процессоров", "Для выбранного производителя в базе пока ничего нет.") }
             }
             items(list, key = { it.name }) { c ->
-                val count = devices.count { it.soc == c.name }
+                val count = counts[c.name] ?: 0
                 Row(
                     Modifier.fillMaxWidth().clickable { nav.openChip(c.name) }.padding(horizontal = pad, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -159,13 +160,14 @@ private fun ChipCompareTable(chips: List<Soc>) {
 @Composable
 fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
     val socs by vm.socs.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val counts by vm.socDeviceCounts.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pad = LocalPad.current
     val chip = socs.firstOrNull { it.name == name }
-    val phones = remember(devices, name) { devices.filter { it.soc == name }.sortedByDescending { it.year } }
+    val phoneFlow = remember(name) { vm.pagedSocDevices(name) }
+    val phones = phoneFlow.collectAsLazyPagingItems()
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar(name, nav)
@@ -193,9 +195,15 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
                         }
                     }
                 }
-                item { SectionTitle("Смартфоны с этим процессором (${phones.size})") }
-                if (phones.isEmpty()) item { EmptyState("Нет устройств", "В базе нет смартфонов с этим чипом.") }
-                items(phones, key = { it.id }) { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) }
+                item { SectionTitle("Смартфоны с этим процессором (${counts[name] ?: 0})") }
+                if (phones.itemCount == 0 && phones.loadState.refresh !is androidx.paging.LoadState.Loading) item { EmptyState("Нет устройств", "В базе нет смартфонов с этим чипом.") }
+                items(
+                    count = phones.itemCount,
+                    key = { index -> phones.peek(index)?.id ?: "chip-phone-$index" }
+                ) { index -> phones[index]?.let { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) } }
+                if (phones.loadState.append is androidx.paging.LoadState.Loading) {
+                    item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
             }
         }
     }
