@@ -210,7 +210,7 @@ interface DeviceDao {
         SELECT devices.*, device_ratings.value AS ratingValue
         FROM devices INNER JOIN device_ratings ON devices.id = device_ratings.deviceId
         WHERE device_ratings.kind = :kind
-          AND (:kind != 'COMPACT' OR (devices.year >= 2020 AND devices.displayInches BETWEEN 4.5 AND 7.5 AND devices.weightG > 0 AND (devices.os LIKE 'Android%' OR devices.os LIKE 'iOS%')))
+          AND (:kind != 'COMPACT' OR (devices.year >= 2020 AND devices.displayInches BETWEEN 4.5 AND 7.5 AND (devices.os LIKE 'Android%' OR devices.os LIKE 'iOS%')))
         ORDER BY device_ratings.value DESC, devices.year DESC
         LIMIT :limit
     """)
