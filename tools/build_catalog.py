@@ -50,10 +50,11 @@ PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/([^/]+)\.json$")
 
 BRAND_NAMES = {
     "oneplus": "OnePlus", "poco": "POCO", "hmd": "HMD", "zte": "ZTE", "lg": "LG", "htc": "HTC",
-    "tcl": "TCL", "oppo": "OPPO", "vivo": "vivo", "realme": "realme", "iqoo": "iQOO",
-    "honor": "HONOR", "asus": "ASUS", "tecno": "TECNO", "infinix": "Infinix", "itel": "itel",
+    "tcl": "TCL", "oppo": "OPPO", "vivo": "Vivo", "realme": "Realme", "iqoo": "iQOO",
+    "honor": "Honor", "asus": "ASUS", "tecno": "Tecno", "infinix": "Infinix", "itel": "itel",
     "xiaomi": "Xiaomi", "redmi": "Redmi", "samsung": "Samsung", "apple": "Apple", "google": "Google",
     "nothing": "Nothing", "motorola": "Motorola", "sony": "Sony", "huawei": "Huawei", "nokia": "Nokia",
+    "meizu": "Meizu", "fairphone": "Fairphone", "sharp": "Sharp", "tcl": "TCL", "lenovo": "Lenovo",
 }
 
 
