@@ -434,6 +434,9 @@ private fun BenchmarkCard(d: Device) {
             d.antutu?.let { Text("AnTuTu: $it", style = MaterialTheme.typography.bodyLarge) }
             d.geekbenchSingle?.let { Text("Geekbench 6, одно ядро: $it", style = MaterialTheme.typography.bodyLarge) }
             d.geekbenchMulti?.let { Text("Geekbench 6, все ядра: $it", style = MaterialTheme.typography.bodyLarge) }
+            d.benchmarks["phonearena.cameraScore"]?.let { Text("PhoneArena camera score: $it", style = MaterialTheme.typography.bodyLarge) }
+            d.benchmarks["phonearena.photoScore"]?.let { Text("PhoneArena фото: $it", style = MaterialTheme.typography.bodyMedium) }
+            d.benchmarks["phonearena.videoScore"]?.let { Text("PhoneArena видео: $it", style = MaterialTheme.typography.bodyMedium) }
             Text(
                 "Данные NanoReview: результаты телефона или, если их нет, его чипа. Это чужие тесты, а не измерения приложения.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
