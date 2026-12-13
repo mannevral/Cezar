@@ -40,6 +40,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.Flow
+import androidx.paging.PagingData
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -85,8 +88,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         .map { list -> Scoring(list.associateBy { it.name }) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, Scoring(emptyMap()))
 
+    // Full snapshots are only collected by screens that truly need cross-device calculations.
+    // Once a destination stops collecting, replay is cleared so a 100k-device snapshot is releasable.
     val devices: StateFlow<List<Device>> =
-        repo.devices.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        repo.devices.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000, replayExpirationMillis = 0),
+            emptyList()
+        )
+
+    private val _catalogBrands = MutableStateFlow<List<String>>(emptyList())
+    val catalogBrands: StateFlow<List<String>> = _catalogBrands
+    private val _catalogMaxYear = MutableStateFlow(java.time.LocalDate.now().year)
+    val catalogMaxYear: StateFlow<Int> = _catalogMaxYear
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val pagedCatalog: Flow<PagingData<Device>> =
+        combine(filter.debounce(200), sort) { f, s -> f to s }
+            .flatMapLatest { (f, s) -> repo.pagedDevices(f, s) }
     val userData: StateFlow<Map<String, UserData>> =
         repo.userData.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val savedComparisons: StateFlow<List<SavedComparison>> =
@@ -104,12 +123,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val ratingBand = MutableStateFlow(0)
     val sort = MutableStateFlow(SortOption.NEWEST)
 
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
-    val catalog: StateFlow<List<Device>> = combine(devices, filter.debounce(150), sort, scoring, socs) { devs, f, s, sc, socList ->
-        CatalogLogic.apply(devs, f, s, sc, socList.associateBy { it.name })
-    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     init {
+        viewModelScope.launch(Dispatchers.IO) {
+            _catalogBrands.value = repo.brands()
+            _catalogMaxYear.value = maxOf(repo.maxYear(), java.time.LocalDate.now().year)
+        }
         loadInitial()
     }
 
