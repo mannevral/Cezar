@@ -42,7 +42,7 @@ data class Device(
     val frame: String? = null,
     val back: String? = null,
     /** null — в источнике не указано. */
-    val has5g: Boolean? = true,
+    val has5g: Boolean? = null,
     val usb: String? = null,
     val os: String = "Нет данных",
     val updateYears: Int? = null,
