@@ -130,6 +130,9 @@ object CatalogMerger {
                     device = field.set(device, incomingValue)
                     device = device.copy(fieldSources = device.fieldSources + (field.name to source.id))
                 }
+                same(baseValue, incomingValue) && source.kind.priority > fieldSourcePriority(device.fieldSources[field.name]) -> {
+                    device = device.copy(fieldSources = device.fieldSources + (field.name to source.id))
+                }
                 !same(baseValue, incomingValue) && source.kind.priority > fieldSourcePriority(device.fieldSources[field.name]) -> {
                     conflicts += Conflict(
                     deviceId = device.id,
