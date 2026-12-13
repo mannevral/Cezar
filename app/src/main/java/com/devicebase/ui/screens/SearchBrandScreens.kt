@@ -153,7 +153,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
                     items(devResults, key = { "d" + it.id }) { d ->
                         ListItem(
                             headlineContent = { Text(d.fullName) },
-                            supportingContent = { Text("${d.year} · ${d.soc}") },
+                            supportingContent = { Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.soc}") },
                             modifier = Modifier.clickable {
                                 vm.recordSearch(q)
                                 nav.openDevice(d.id)
@@ -286,7 +286,7 @@ fun BrandScreen(vm: MainViewModel, nav: NavHostController, brand: String) {
                   Column(Modifier.padding(horizontal = pad)) {
                     ChoiceRow(
                         "Год",
-                        listOf<Pair<String, Int?>>("Все" to null) + all.map { it.year }.distinct().sortedDescending().map { it.toString() to it },
+                        listOf<Pair<String, Int?>>("Все" to null) + all.map { it.year }.filter { it > 0 }.distinct().sortedDescending().map { it.toString() to it },
                         year
                     ) { year = it }
                   }
