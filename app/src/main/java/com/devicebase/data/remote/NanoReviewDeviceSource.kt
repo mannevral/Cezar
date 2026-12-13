@@ -14,18 +14,18 @@ import java.util.Locale
  */
 class NanoReviewDeviceSource {
     suspend fun fetch(device: Device): Device? = withContext(Dispatchers.IO) {
-        val slug = slugFor(device)
-        val url = "https://nanoreview.net/en/phone/$slug"
-        val doc = runCatching {
-            Jsoup.connect(url)
-                .userAgent("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
-                .timeout(20_000)
-                .followRedirects(true)
-                .get()
-        }.getOrNull() ?: return@withContext null
-
-        val pageTitle = doc.selectFirst("h1")?.text().orEmpty()
-        if (pageTitle.isBlank() || pageTitle.contains("not found", true)) return@withContext null
+        val doc = candidateSlugs(device).asSequence().mapNotNull { slug ->
+            runCatching {
+                Jsoup.connect("https://nanoreview.net/en/phone/$slug")
+                    .userAgent("Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131 Mobile Safari/537.36")
+                    .timeout(12_000)
+                    .followRedirects(true)
+                    .get()
+            }.getOrNull()?.let { page ->
+                val title = page.selectFirst("h1")?.text().orEmpty()
+                if (title.isNotBlank() && identityMatches(device, title)) page else null
+            }
+        }.firstOrNull() ?: return@withContext null
         val rows = linkedMapOf<String, String>()
         doc.select("tr, .specs-item, .specification-item, .specs-table__row, .device-specs__row").forEach { row ->
             val cells = row.select("th,td,.specs-item-title,.specs-item-value,.name,.value")
@@ -123,15 +123,23 @@ class NanoReviewDeviceSource {
         enriched.takeIf { added >= 1 && it != device }
     }
 
-    private fun slugFor(device: Device): String {
-        val canonicalId = device.id.lowercase(Locale.ROOT)
-            .replace(Regex("[^a-z0-9-]+"), "-").trim('-')
-        if (canonicalId.isNotBlank()) return canonicalId
-        val name = device.name.removePrefix(device.brand).trim()
-        return (device.brand + " " + name).lowercase(Locale.ROOT)
-            .replace("&", " ")
-            .replace(Regex("[^a-z0-9]+"), "-")
-            .trim('-')
+    private fun candidateSlugs(device: Device): List<String> {
+        fun slug(value: String) = value.lowercase(Locale.ROOT)
+            .replace("&", " ").replace(Regex("[^a-z0-9]+"), "-").trim('-')
+        val modelName = device.name.removePrefix(device.brand).trim()
+        val values = linkedSetOf(device.id, device.fullName, "${device.brand} $modelName", modelName)
+        if (device.brand.contains("poco", true) || device.fullName.contains("poco", true)) {
+            values += "Xiaomi ${device.fullName}"
+            values += "Xiaomi POCO $modelName"
+        }
+        return values.map(::slug).filter { it.isNotBlank() }.distinct()
+    }
+
+    private fun identityMatches(device: Device, title: String): Boolean {
+        val expected = norm(device.name.removePrefix(device.brand).ifBlank { device.fullName })
+            .split(" ").filter { it.length > 1 && it !in setOf("5g", "global", "version") }
+        val actual = norm(title).split(" ").toSet()
+        return expected.isNotEmpty() && expected.count { it in actual } >= maxOf(1, (expected.size * 0.7).toInt())
     }
 
     private fun norm(value: String): String = value.lowercase(Locale.ROOT)
