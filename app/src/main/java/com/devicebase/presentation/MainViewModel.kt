@@ -10,6 +10,7 @@ import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
 import com.devicebase.data.remote.NanoReviewDeviceSource
 import com.devicebase.data.remote.GsmArenaDeviceSource
+import com.devicebase.data.remote.KimovilDeviceSource
 import com.devicebase.data.remote.SeedLoader
 import com.devicebase.data.remote.StreamCatalogMeta
 import com.devicebase.data.remote.StreamingCatalogReader
@@ -89,7 +90,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val remote = HttpCatalogSource(json)
     private val nanoReviewDetails = NanoReviewDeviceSource()
     private val gsmArenaDetails = GsmArenaDeviceSource()
+    private val kimovilDetails = KimovilDeviceSource()
     private val enrichmentAttempts = ConcurrentHashMap<String, Long>()
+    private val enrichmentInFlight = ConcurrentHashMap.newKeySet<String>()
     private val rateLimiter = RateLimiter(2_000)
 
     val settings: StateFlow<AppSettings> =
@@ -264,8 +267,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun enrichDevice(id: String) {
         val now = System.currentTimeMillis()
         val previous = enrichmentAttempts[id] ?: 0L
-        if (now - previous < 6 * 60 * 60 * 1000L) return
-        enrichmentAttempts[id] = now
+        // Failed/partial source lookups are retried on a later visit; only suppress
+        // duplicate taps briefly, rather than locking a missing model for six hours.
+        if (now - previous < 5 * 60 * 1000L) return
+        if (!enrichmentInFlight.add(id)) return
         viewModelScope.launch {
             try {
                 val current = withContext(Dispatchers.IO) { repo.findDevices(listOf(id)).firstOrNull() }
@@ -283,7 +288,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         source = "NanoReview",
                         sourceId = "nanoreview-online",
                         sourceName = "NanoReview (онлайн)",
-                        sourceKind = SourceKind.AGGREGATOR.name,
+                        sourceKind = SourceKind.PREFERRED_AGGREGATOR.name,
                         updatedAt = LocalDate.now().toString()
                     )
                     CatalogIngestor.ingestBatch(
@@ -305,7 +310,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         source = "GSMArena",
                         sourceId = "gsmarena-online",
                         sourceName = "GSMArena (онлайн)",
-                        sourceKind = SourceKind.MEASURED.name,
+                        sourceKind = SourceKind.AGGREGATOR.name,
                         updatedAt = LocalDate.now().toString()
                     )
                     val counts = CatalogIngestor.ingestBatch(
@@ -333,10 +338,53 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     Log.w(TAG, "GSMArena не вернул спецификации для $id (${afterNano.fullName})")
                 }
+
+                // Third independent source. It is always queried, even if NanoReview returned
+                // some data; the merger fills gaps while protecting NanoReview-owned fields.
+                val afterGsm = withContext(Dispatchers.IO) {
+                    repo.findDevices(listOf(id)).firstOrNull()
+                } ?: afterNano
+                val kimovil = runCatching {
+                    rateLimiter.acquire()
+                    kimovilDetails.fetch(afterGsm)
+                }.onFailure { Log.w(TAG, "Kimovil недоступен для $id", it) }.getOrNull()
+                if (kimovil != null) {
+                    val meta = StreamCatalogMeta(
+                        source = "Kimovil",
+                        sourceId = "kimovil-online",
+                        sourceName = "Kimovil (онлайн)",
+                        sourceKind = SourceKind.AGGREGATOR.name,
+                        updatedAt = LocalDate.now().toString()
+                    )
+                    val counts = CatalogIngestor.ingestBatch(
+                        listOf(kimovil.device), meta, SourceKind.AGGREGATOR,
+                        "Kimovil (онлайн)", repo
+                    )
+                    Log.i(TAG, "Kimovil $id: обновлено записей=${counts.first}, отклонено=${counts.second}")
+                    kimovil.soc?.let { onlineSoc ->
+                        val mergedSocs = withContext(Dispatchers.Default) {
+                            mergeSocs(_socs.value, listOf(onlineSoc))
+                        }
+                        _socs.value = mergedSocs
+                        withContext(Dispatchers.IO) {
+                            java.io.File(getApplication<Application>().filesDir, SOC_CACHE).writeText(
+                                json.encodeToString(
+                                    kotlinx.serialization.builtins.ListSerializer(Soc.serializer()),
+                                    mergedSocs
+                                )
+                            )
+                        }
+                    }
+                } else {
+                    Log.w(TAG, "Kimovil не вернул спецификации для $id (${afterGsm.fullName})")
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Не удалось загрузить характеристики NanoReview для $id", e)
+                Log.w(TAG, "Не удалось загрузить характеристики для $id", e)
+            } finally {
+                enrichmentAttempts[id] = System.currentTimeMillis()
+                enrichmentInFlight.remove(id)
             }
         }
     }
