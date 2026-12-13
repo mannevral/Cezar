@@ -28,7 +28,7 @@ object StreamingCatalogReader {
     suspend fun read(
         input: InputStream,
         json: Json = AppJson.instance,
-        onMeta: (StreamCatalogMeta) -> Unit = {},
+        onMeta: suspend (StreamCatalogMeta) -> Unit = {},
         onDevices: suspend (List<Device>) -> Unit,
         onSocs: suspend (List<Soc>) -> Unit = {}
     ) {
