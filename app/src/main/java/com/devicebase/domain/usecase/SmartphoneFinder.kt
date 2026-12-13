@@ -145,7 +145,7 @@ object SmartphoneFinder {
                     if (device.launchPriceUsd == null) {
                         unmet += "Цена неизвестна — бюджет проверить нельзя"
                         penalty += PENALTY / 2
-                    } else met += "Укладывается в бюджет (${device.launchPriceUsd})"
+                    } else met += "Укладывается в бюджет (\${device.launchPriceUsd})"
                 }
                 val minIn = criteria.minInches
                 val maxIn = criteria.maxInches
