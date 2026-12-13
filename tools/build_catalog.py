@@ -424,7 +424,7 @@ def apply_soc_benchmarks(devices, rows):
         d["soc"] = r["name"]
         got = False
         for key, val in (("antutu", r["antutu"]), ("geekbenchSingle", r["gbSingle"]), ("geekbenchMulti", r["gbMulti"])):
-            if d.get(key) in (None, 0):
+            if val and val > 0 and d.get(key) in (None, 0):
                 d[key] = val
                 d.setdefault("fieldSources", {})[key] = "NanoReview (по чипу)"
                 got = True
@@ -432,9 +432,14 @@ def apply_soc_benchmarks(devices, rows):
     print(f"Бенчмарки чипов проставлены {filled} устройствам из {len(devices)}")
     out = []
     for r in rows:
+        metrics = []
+        if r["antutu"]:
+            metrics.append(f"AnTuTu: {r['antutu']:,}".replace(",", " "))
+        if r["gbSingle"] or r["gbMulti"]:
+            metrics.append(f"Geekbench 6: {r['gbSingle'] or '—'}/{r['gbMulti'] or '—'}")
         out.append({"name": r["name"], "vendor": soc_vendor(r["name"]), "cores": r["cores"],
                     "classIndex": r["rating"] if r["rating"] is not None else 0,
-                    "note": f"AnTuTu 11: {r['antutu']:,} · Geekbench 6: {r['gbSingle']}/{r['gbMulti']} (NanoReview)".replace(",", " ")})
+                    "note": " · ".join(metrics) + (" (NanoReview)" if metrics else "Данные NanoReview; бенчмарки не указаны")})
     return out
 
 
