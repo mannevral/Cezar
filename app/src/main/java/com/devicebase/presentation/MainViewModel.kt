@@ -12,6 +12,7 @@ import com.devicebase.data.remote.NanoReviewDeviceSource
 import com.devicebase.data.remote.GsmArenaDeviceSource
 import com.devicebase.data.remote.KimovilDeviceSource
 import com.devicebase.data.remote.PhoneArenaCameraSource
+import com.devicebase.data.remote.DxOMarkCameraSource
 import com.devicebase.data.remote.SeedLoader
 import com.devicebase.data.remote.StreamCatalogMeta
 import com.devicebase.data.remote.StreamingCatalogReader
@@ -93,6 +94,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val gsmArenaDetails = GsmArenaDeviceSource()
     private val kimovilDetails = KimovilDeviceSource()
     private val phoneArenaCameraDetails = PhoneArenaCameraSource()
+    private val dxomarkCameraDetails = DxOMarkCameraSource()
     private val enrichmentAttempts = ConcurrentHashMap<String, Long>()
     private val enrichmentInFlight = ConcurrentHashMap.newKeySet<String>()
     private val _enrichingDeviceIds = MutableStateFlow<Set<String>>(emptySet())
@@ -406,6 +408,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         "PhoneArena (независимые тесты камеры)", repo
                     )
                     Log.i(TAG, "PhoneArena camera $id: получены независимые результаты")
+                }
+                // DXOMARK uses a proprietary lab protocol: retain its native score scale.
+                val afterPhoneArena = withContext(Dispatchers.IO) {
+                    repo.findDevices(listOf(id)).firstOrNull()
+                } ?: afterKimovil
+                val dxomark = runCatching {
+                    rateLimiter.acquire()
+                    dxomarkCameraDetails.fetch(afterPhoneArena)
+                }.onFailure { Log.w(TAG, "DXOMARK camera tests недоступны для $id", it) }.getOrNull()
+                if (dxomark != null) {
+                    val meta = StreamCatalogMeta(
+                        source = "DXOMARK",
+                        sourceId = "dxomark-measured",
+                        sourceName = "DXOMARK (лабораторные тесты камеры)",
+                        sourceKind = SourceKind.MEASURED.name,
+                        updatedAt = LocalDate.now().toString()
+                    )
+                    CatalogIngestor.ingestBatch(
+                        listOf(dxomark), meta, SourceKind.MEASURED,
+                        "DXOMARK (лабораторные тесты камеры)", repo
+                    )
+                    Log.i(TAG, "DXOMARK camera $id: получены лабораторные результаты")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
