@@ -20,20 +20,11 @@ class DeviceRepository(
     private val comparisonDao: ComparisonDao,
     private val json: Json
 ) {
-    // Разобранные устройства запоминаются: при каждом обновлении таблицы заново разбираются только изменившиеся строки.
-    private val decoded = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Device>>()
-
+    // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
+    // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
     val devices: Flow<List<Device>> = deviceDao.observeAll().map { list ->
-        val activeIds = list.mapTo(HashSet(list.size)) { it.id }
-        decoded.keys.retainAll(activeIds)
         list.mapNotNull { e ->
-            val hit = decoded[e.id]
-            if (hit != null && hit.first == e.json) {
-                hit.second
-            } else {
-                runCatching { json.decodeFromString(Device.serializer(), e.json) }.getOrNull()
-                    ?.also { decoded[e.id] = e.json to it }
-            }
+            runCatching { json.decodeFromString(Device.serializer(), e.json) }.getOrNull()
         }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
