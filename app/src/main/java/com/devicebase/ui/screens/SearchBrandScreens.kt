@@ -148,8 +148,8 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             EmptyState("Ничего не найдено", "Проверьте написание или попробуйте другое слово.", icon = Icons.Filled.Search)
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                if (devResults.isNotEmpty()) {
-                    item { SectionTitle("Смартфоны (${devResults.size})") }
+                if (devResults.itemCount > 0) {
+                    item { SectionTitle("Смартфоны · ${devResults.itemCount} загружено") }
                     items(
                         count = devResults.itemCount,
                         key = { index -> devResults.peek(index)?.id ?: "search-device-$index" }
