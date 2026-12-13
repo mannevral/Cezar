@@ -29,6 +29,7 @@ object StreamingCatalogReader {
         input: InputStream,
         json: Json = AppJson.instance,
         onMeta: suspend (StreamCatalogMeta) -> Unit = {},
+        shouldReadDevices: () -> Boolean = { true },
         onDevices: suspend (List<Device>) -> Unit,
         onSocs: suspend (List<Soc>) -> Unit = {}
     ) {
@@ -51,6 +52,10 @@ object StreamingCatalogReader {
                     onMeta(meta)
                     reader.beginArray()
                     while (reader.hasNext()) {
+                        if (!shouldReadDevices()) {
+                            reader.skipValue()
+                            continue
+                        }
                         val raw = readValue(reader)
                         runCatching { json.decodeFromString(Device.serializer(), raw) }
                             .getOrNull()?.let(deviceBatch::add)
