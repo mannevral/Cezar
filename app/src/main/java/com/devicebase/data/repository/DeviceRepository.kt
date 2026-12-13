@@ -36,6 +36,7 @@ class DeviceRepository(
     private val json: Json
 ) {
     private val ratingBuildMutex = Mutex()
+    private val ratingAlgorithmVersion = 1
     // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
     // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -156,7 +157,7 @@ class DeviceRepository(
     suspend fun ensureRatingIndex(kind: RatingKind, scoring: Scoring) = ratingBuildMutex.withLock {
         val total = deviceDao.count()
         val cached = deviceDao.ratingCacheState(kind.name)
-        val scoringKey = scoring.hashCode()
+        val scoringKey = 31 * scoring.cacheKey() + ratingAlgorithmVersion
         if (cached?.deviceCount == total && cached.scoringKey == scoringKey) return@withLock
         deviceDao.clearRatingsForKind(kind.name)
         deviceDao.clearRatingStateForKind(kind.name)
