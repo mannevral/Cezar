@@ -71,5 +71,59 @@ class CatalogBuilderTests(unittest.TestCase):
         self.assertEqual(device["weightG"], 0)
 
 
+    def test_storage_and_sim_skus_collapse_to_one_canonical_phone(self):
+        six_gb = {
+            "brand": "samsung", "name": "Samsung Galaxy A17 5G",
+            "slug": "samsung-galaxy-a17-5g-6gb-128gb-5g",
+            "ram_gb": 6, "storage_options_gb": [128],
+            "soc": "exynos-1330", "display": {"size_inch": 6.7, "resolution": "1080x2340"},
+        }
+        eight_gb = {
+            "brand": "samsung", "name": "Samsung Galaxy A17 5G (8GB RAM + 128GB)",
+            "slug": "samsung-galaxy-a17-5g-8gb-ram-128gb",
+            "ram_gb": 8, "storage_options_gb": [128],
+            "soc": "exynos-1330", "display": {"size_inch": 6.7, "resolution": "1080x2340"},
+        }
+        a = build_catalog.convert(six_gb, "samsung", 2025, six_gb["slug"])
+        b = build_catalog.convert(eight_gb, "samsung", 2025, eight_gb["slug"])
+        self.assertEqual(a["id"], b["id"])
+        self.assertEqual(a["name"], "Galaxy A17 5G")
+        merged = build_catalog.merge_techapi_variants(a, b)
+        self.assertEqual(merged["ramGb"], [6, 8])
+        self.assertEqual(merged["storageGb"], [128])
+
+    def test_apple_region_and_storage_skus_share_one_model(self):
+        us = "Apple iPhone 16e 5G A3212 Dual SIM TD-LTE US 128GB (Apple iPhone 17,5)"
+        global_model = "Apple iPhone 16e 5G A3409 Global Dual SIM TD-LTE 256GB"
+        a = build_catalog.canonical_model_name(us, "apple")
+        b = build_catalog.canonical_model_name(global_model, "apple")
+        self.assertEqual(a, "iPhone 16e")
+        self.assertEqual(a, b)
+        self.assertEqual(build_catalog.canonical_device_id("apple", a), build_catalog.canonical_device_id("apple", b))
+
+    def test_real_model_differences_are_not_stripped(self):
+        self.assertNotEqual(
+            build_catalog.canonical_model_name("Xiaomi Redmi Note 14 Pro 4G", "xiaomi"),
+            build_catalog.canonical_model_name("Xiaomi Redmi Note 14 Pro 5G", "xiaomi"),
+        )
+        self.assertNotEqual(
+            build_catalog.canonical_model_name("ASUS ROG Phone 9", "asus"),
+            build_catalog.canonical_model_name("ASUS ROG Phone 9 Pro", "asus"),
+        )
+        self.assertNotEqual(
+            build_catalog.canonical_model_name("Samsung Galaxy S25", "samsung"),
+            build_catalog.canonical_model_name("Samsung Galaxy S25 Ultra", "samsung"),
+        )
+
+    def test_hardware_distinct_regional_versions_are_not_merged(self):
+        base = {"soc": "Exynos 1330", "displayInches": 6.7, "resolution": "2340x1080"}
+        other = {"soc": "Snapdragon 7s Gen 2", "displayInches": 6.7, "resolution": "2340x1080"}
+        self.assertFalse(build_catalog.compatible_model_variants(base, other))
+
+    def test_nested_techapi_variant_paths_are_recognized(self):
+        path = "data/smartphone/samsung/2025/galaxy-a17-5g-8gb-ram-128gb/samsung-galaxy-a17-5g-8gb-ram-128gb-8gb-128gb-5g.json"
+        self.assertIsNotNone(build_catalog.PATH_RE.search(path))
+
+
 if __name__ == "__main__":
     unittest.main()
