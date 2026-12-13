@@ -45,6 +45,7 @@ NanoReview Score
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["name"], "Snapdragon 7 Gen 4")
         self.assertEqual(rows[0]["antutu"], 0)
+        self.assertIsNone(rows[0]["rating"])
         self.assertEqual(rows[0]["cores"], 8)
 
 
