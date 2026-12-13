@@ -61,7 +61,7 @@ class Scoring(private val socs: Map<String, Soc>) {
         if (parts.size != 2) return null
         val w = parts[0].trim().toDoubleOrNull() ?: return null
         val h = parts[1].trim().toDoubleOrNull() ?: return null
-        if (d.displayInches <= 0.0) return null
+        if (d.displayInches <= 0.0 || d.resolution == "Нет данных") return null
         return sqrt(w * w + h * h) / d.displayInches
     }
 
@@ -100,9 +100,9 @@ class Scoring(private val socs: Map<String, Soc>) {
     private fun benchPerformance(d: Device): Double? {
         var sum = 0.0
         var w = 0.0
-        d.antutu?.let { sum += frac(it.toDouble(), 5_200_000.0) * 0.5; w += 0.5 }
-        d.geekbenchMulti?.let { sum += frac(it.toDouble(), 13_000.0) * 0.25; w += 0.25 }
-        d.geekbenchSingle?.let { sum += frac(it.toDouble(), 4_200.0) * 0.25; w += 0.25 }
+        d.antutu?.takeIf { it > 0 }?.let { sum += frac(it.toDouble(), 5_200_000.0) * 0.5; w += 0.5 }
+        d.geekbenchMulti?.takeIf { it > 0 }?.let { sum += frac(it.toDouble(), 13_000.0) * 0.25; w += 0.25 }
+        d.geekbenchSingle?.takeIf { it > 0 }?.let { sum += frac(it.toDouble(), 4_200.0) * 0.25; w += 0.25 }
         return if (w == 0.0) null else sum / w * 100
     }
 
@@ -134,7 +134,7 @@ class Scoring(private val socs: Map<String, Soc>) {
                     (if (tele) 35.0 else 0.0)) * 0.55
             }
         }
-        Category.BATTERY -> frac(d.batteryMah.toDouble(), 6000.0) * 100
+        Category.BATTERY -> d.batteryMah.takeIf { it > 0 }?.let { frac(it.toDouble(), 6000.0) * 100 }
         Category.CHARGING -> {
             val wired = d.wiredW
             if (wired == null) null
@@ -164,7 +164,7 @@ class Scoring(private val socs: Map<String, Soc>) {
                 ip.startsWith("IP6") || ip.startsWith("IP5") -> 20.0
                 else -> 0.0
             }
-            ipPart + frac(230.0 - d.weightG, 100.0) * 30 + (d.thicknessMm?.let { frac(9.5 - it, 2.5) * 30 } ?: 15.0)
+            ipPart + (if (d.weightG > 0) frac(230.0 - d.weightG, 100.0) * 30 else 0.0) + (d.thicknessMm?.let { frac(9.5 - it, 2.5) * 30 } ?: 15.0)
         }
         Category.SOFTWARE -> d.updateYears?.let { frac(it.toDouble(), 7.0) * 100 }
     }
@@ -193,7 +193,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     fun overall(d: Device): Double = cached(d).overall
 
     fun compactness(d: Device): Double =
-        frac(230.0 - d.weightG, 100.0) * 50 + frac(7.0 - d.displayInches, 1.5) * 50
+        (if (d.weightG > 0) frac(230.0 - d.weightG, 100.0) * 50 else 0.0) + (if (d.displayInches > 0.0) frac(7.0 - d.displayInches, 1.5) * 50 else 0.0)
 
     fun gaming(d: Device): Double? =
         score(d, Category.PERFORMANCE)?.let { it * 0.7 + (d.refreshHz?.let { hz -> frac(hz.toDouble(), 144.0) * 30 } ?: 0.0) }
