@@ -209,6 +209,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun observeDevice(id: String): Flow<Device?> = repo.observeDevice(id)
+
+    fun devicesBySeries(brand: String, series: String): Flow<List<Device>> =
+        flow { emit(repo.devicesBySeries(brand, series, 20)) }.flowOn(Dispatchers.IO)
+
     fun pagedRatings(
         kind: RatingKind, ascending: Boolean, brands: Set<String>,
         yearFrom: Int?, minPrice: Int?, maxPrice: Int?
