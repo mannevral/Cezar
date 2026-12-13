@@ -125,6 +125,9 @@ def canonical_model_name(raw_name, brand):
     name = re.sub(r"\b(?:standard|premium)\s+edition\b|\bedition\b", " ", name, flags=re.I)
     name = re.sub(r"[\s,;/|_-]+$", "", name).strip()
     name = re.sub(r"\s+", " ", name)
+    # У Apple 5G — характеристика связи, а не часть маркетингового имени iPhone.
+    if brand.lower() == "apple":
+        name = re.sub(r"\s+5g$", "", name, flags=re.I)
     # Название в приложении хранится без повторения бренда.
     brand_name = pretty(brand)
     if name.lower().startswith(brand_name.lower() + " "):
@@ -410,7 +413,9 @@ def merge_nanoreview_device(base, nano):
         if value in (None, "", [], "Нет данных", 0):
             continue
         old = merged.get(key)
-        if key in primary:
+        if key in ("ramGb", "storageGb"):
+            merged[key] = sorted(set((merged.get(key) or []) + (value or [])))
+        elif key in primary:
             if old not in (None, "", [], "Нет данных", 0) and old != value:
                 notes.append(f"{key}: TechAPI={old}; NanoReview={value}; использован NanoReview.")
             merged[key] = value
