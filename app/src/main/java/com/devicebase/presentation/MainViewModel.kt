@@ -11,6 +11,7 @@ import com.devicebase.data.remote.HttpCatalogSource
 import com.devicebase.data.remote.NanoReviewDeviceSource
 import com.devicebase.data.remote.GsmArenaDeviceSource
 import com.devicebase.data.remote.KimovilDeviceSource
+import com.devicebase.data.remote.PhoneArenaCameraSource
 import com.devicebase.data.remote.SeedLoader
 import com.devicebase.data.remote.StreamCatalogMeta
 import com.devicebase.data.remote.StreamingCatalogReader
@@ -91,6 +92,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val nanoReviewDetails = NanoReviewDeviceSource()
     private val gsmArenaDetails = GsmArenaDeviceSource()
     private val kimovilDetails = KimovilDeviceSource()
+    private val phoneArenaCameraDetails = PhoneArenaCameraSource()
     private val enrichmentAttempts = ConcurrentHashMap<String, Long>()
     private val enrichmentInFlight = ConcurrentHashMap.newKeySet<String>()
     private val _enrichingDeviceIds = MutableStateFlow<Set<String>>(emptySet())
@@ -380,6 +382,30 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 } else {
                     Log.w(TAG, "Kimovil не вернул спецификации для $id (${afterGsm.fullName})")
+                }
+
+                // Independent camera test source. A missing row is not a zero score:
+                // the source simply remains unavailable for this model.
+                val afterKimovil = withContext(Dispatchers.IO) {
+                    repo.findDevices(listOf(id)).firstOrNull()
+                } ?: afterGsm
+                val phoneArena = runCatching {
+                    rateLimiter.acquire()
+                    phoneArenaCameraDetails.fetch(afterKimovil)
+                }.onFailure { Log.w(TAG, "PhoneArena camera tests недоступны для $id", it) }.getOrNull()
+                if (phoneArena != null) {
+                    val meta = StreamCatalogMeta(
+                        source = "PhoneArena",
+                        sourceId = "phonearena-measured",
+                        sourceName = "PhoneArena (независимые тесты камеры)",
+                        sourceKind = SourceKind.MEASURED.name,
+                        updatedAt = LocalDate.now().toString()
+                    )
+                    CatalogIngestor.ingestBatch(
+                        listOf(phoneArena), meta, SourceKind.MEASURED,
+                        "PhoneArena (независимые тесты камеры)", repo
+                    )
+                    Log.i(TAG, "PhoneArena camera $id: получены независимые результаты")
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
