@@ -213,10 +213,91 @@ def parse_phone(text, brand_slug, slug):
     return dev
 
 
+def _phone_slugs(page):
+    return list(dict.fromkeys(re.findall(r"/en/phone/([a-z0-9][a-z0-9-]+)", page, re.I)))
+
+
+def _sitemap_locations(xml):
+    return re.findall(r"<loc>\s*(.*?)\s*</loc>", xml, re.I | re.S)
+
+
+def _brand_from_slug(slug):
+    slug = slug.lower()
+    if slug.startswith("vivo-iqoo-") or slug.startswith("iqoo-"):
+        return "iqoo"
+    for brand in sorted(BRANDS, key=len, reverse=True):
+        if slug.startswith(brand.lower() + "-"):
+            return brand.lower()
+    return slug.split("-", 1)[0]
+
+
+def _category_pages(start_url, allowed, log):
+    """Follow all same-category pagination links; no arbitrary first-five-pages cutoff."""
+    queue, seen, slugs = [start_url], set(), []
+    host = urllib.parse.urlsplit(BASE).netloc
+    base_path = urllib.parse.urlsplit(start_url).path.rstrip("/")
+    while queue:
+        page_url = queue.pop(0)
+        if page_url in seen or not allowed(page_url):
+            continue
+        seen.add(page_url)
+        try:
+            page = _get(page_url)
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                raise Blocked(e.code)
+            log(f"NanoReview: каталог {page_url}: HTTP {e.code}")
+            continue
+        except Exception as e:
+            log(f"NanoReview: ошибка каталога {page_url}: {e}")
+            continue
+        slugs.extend(_phone_slugs(page))
+        for href in re.findall(r"""href\s*=\s*["']([^"'#]+)["']""", page, re.I):
+            absolute = urllib.parse.urljoin(BASE, html.unescape(href))
+            parsed = urllib.parse.urlsplit(absolute)
+            path = parsed.path.rstrip("/")
+            is_page = parsed.netloc == host and (
+                (path == base_path and bool(re.search(r"(?:^|&)page=\d+", parsed.query)))
+                or path.startswith(base_path + "/page/")
+            )
+            if is_page and absolute not in seen and absolute not in queue:
+                queue.append(absolute)
+        time.sleep(DELAY)
+    return list(dict.fromkeys(slugs)), len(seen)
+
+
+def _discover_sitemap_phone_slugs(robots_text, allowed, log):
+    """Read public sitemap indexes and retain only NanoReview /en/phone/{slug} URLs."""
+    roots = re.findall(r"(?im)^\s*Sitemap:\s*(https?://\S+)", robots_text)
+    roots.extend([BASE + "/sitemap.xml", BASE + "/sitemap_index.xml", BASE + "/sitemap-index.xml"])
+    queue, seen, slugs = list(dict.fromkeys(roots)), set(), []
+    while queue:
+        sitemap_url = queue.pop(0)
+        if sitemap_url in seen or not allowed(sitemap_url):
+            continue
+        seen.add(sitemap_url)
+        try:
+            xml = _get(sitemap_url)
+        except Exception as e:
+            log(f"NanoReview: sitemap {sitemap_url} пропущен ({e})")
+            continue
+        for loc in _sitemap_locations(xml):
+            loc = html.unescape(loc.strip())
+            match = re.search(r"/en/phone/([a-z0-9][a-z0-9-]+)/?$", loc, re.I)
+            if match:
+                slugs.append(match.group(1).lower())
+            elif re.search(r"\.xml(?:\.gz)?(?:\?|$)", loc, re.I) and len(seen) < 500:
+                queue.append(loc)
+        time.sleep(DELAY)
+    log(f"NanoReview: sitemap-файлов проверено {len(seen)}, найдено страниц смартфонов {len(set(slugs))}")
+    return list(dict.fromkeys(slugs))
+
+
 def collect(log=print):
     rp = urllib.robotparser.RobotFileParser()
     try:
-        rp.parse(_get(BASE + "/robots.txt").splitlines())
+        robots_text = _get(BASE + "/robots.txt")
+        rp.parse(robots_text.splitlines())
     except Exception as e:
         log(f"NanoReview: robots.txt не прочитан ({e}); сбор не выполняется.")
         return []
@@ -224,67 +305,66 @@ def collect(log=print):
     def allowed(url):
         return rp.can_fetch(UA["User-Agent"], url) or rp.can_fetch("*", url)
 
-    out, blocked, fail, tried = {}, 0, 0, 0
+    out, fail, tried, category_pages = {}, 0, 0, 0
     try:
-        for brand in BRANDS:
+        slugs = _discover_sitemap_phone_slugs(robots_text, allowed, log)
+        # Category listings supplement the sitemap, but are still phone-only routes.
+        # This also catches recently added pages not yet present in the sitemap.
+        for brand in BRANDS + ["other"]:
             list_url = f"{BASE}/en/phone-list/all-{brand}"
             if not allowed(list_url):
-                log(f"NanoReview: {list_url} запрещён robots.txt, пропускаю")
                 continue
-            slugs = []
-            for page_no in range(1, 6):
-                try:
-                    page = _get(list_url if page_no == 1 else f"{list_url}?page={page_no}")
-                except urllib.error.HTTPError as e:
-                    if e.code in (403, 429):
-                        blocked += 1
-                        if blocked >= 3:
-                            raise Blocked(e.code)
-                    time.sleep(DELAY)
-                    break
-                except Exception:
-                    break
-                blocked = 0
-                found = [x for x in dict.fromkeys(re.findall(r"/en/phone/([a-z0-9][a-z0-9\-]+)", page)) if x not in slugs]
-                time.sleep(DELAY)
-                if not found:
-                    break
-                slugs += found
-                if len(slugs) >= PER_BRAND:
-                    break
-            slugs = slugs[:PER_BRAND]
+            found, pages = _category_pages(list_url, allowed, log)
+            slugs.extend(found)
+            category_pages += pages
+        extra_slugs = [
+            item.split(":", 1)[1].strip().lower()
+            for item in os.environ.get("NANO_EXTRA_SLUGS", "").split(",")
+            if ":" in item and item.split(":", 1)[0].strip().lower() in BRANDS + ["other"]
+        ]
+        slugs = list(dict.fromkeys(slugs + extra_slugs))
+        if PER_BRAND > 0:
+            limited, counts = [], {}
             for slug in slugs:
-                url = f"{BASE}/en/phone/{slug}"
-                if not allowed(url):
+                brand = _brand_from_slug(slug)
+                if counts.get(brand, 0) >= PER_BRAND:
                     continue
-                tried += 1
-                try:
-                    dev = parse_phone(to_text(_get(url)), brand, slug)
-                    blocked = 0
-                except urllib.error.HTTPError as e:
-                    if e.code in (403, 429):
-                        blocked += 1
-                        if blocked >= 3:
-                            raise Blocked(e.code)
-                    dev = None
-                except Exception:
-                    dev = None
-                if dev:
-                    out.setdefault(dev["id"], dev)
-                else:
-                    fail += 1
-                time.sleep(DELAY)
+                counts[brand] = counts.get(brand, 0) + 1
+                limited.append(slug)
+            slugs = limited
+        if MAX_DEVICES > 0:
+            slugs = slugs[:MAX_DEVICES]
+        log(f"NanoReview: страниц каталогов/пагинации {category_pages}, уникальных страниц смартфонов найдено {len(slugs)}")
+
+        for slug in slugs:
+            brand = _brand_from_slug(slug)
+            url = f"{BASE}/en/phone/{slug}"
+            if not allowed(url):
+                continue
+            tried += 1
+            try:
+                page = _get(url)
+                dev = parse_phone(to_text(page), brand, slug)
+            except urllib.error.HTTPError as e:
+                if e.code in (403, 429):
+                    raise Blocked(e.code)
+                dev = None
+            except Exception:
+                dev = None
+            if dev:
+                out.setdefault(dev["id"], dev)
+            else:
+                fail += 1
+            time.sleep(DELAY)
     except Blocked as e:
         log(f"NanoReview отвечает {e}. Останавливаю сбор, чтобы не нагружать сайт.")
     if MISSING:
         log("NanoReview: чего не нашлось на непрошедших страницах: " + ", ".join(f"{k}: {v}" for k, v in MISSING.items()))
     if SAMPLE:
         log("NanoReview, пример непрошедшей страницы: " + SAMPLE[0])
-    if NO_SCORES[0]:
-        log(f"NanoReview: у {NO_SCORES[0]} разобранных страниц не нашлись оценки (Display/Camera/...); проверьте формат страницы.")
     log(f"NanoReview: страниц обработано {tried}, устройств получено {len(out)}, не разобрано {fail}")
     if tried >= 20 and len(out) < tried * 0.2:
-        log("ВНИМАНИЕ: разобрано меньше 20% страниц, формат страниц, вероятно, отличается от ожидаемого (tools/nanoreview.py).")
+        log("ВНИМАНИЕ: разобрано меньше 20% страниц, проверьте формат NanoReview (tools/nanoreview.py).")
     return list(out.values())
 
 
