@@ -141,6 +141,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else flowOf(emptyList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyList())
 
+    val socDeviceCounts = status.flatMapLatest { state ->
+        if (state is LoadStatus.Ready) flow { emit(repo.socDeviceCounts().associate { it.soc to it.count }) }.flowOn(Dispatchers.IO)
+        else flowOf(emptyMap())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyMap())
+
     val homeCurated: StateFlow<List<Device>> = status.flatMapLatest { state ->
         if (state is LoadStatus.Ready) flow { emit(repo.findDevices(homeCuratedIds)) }.flowOn(Dispatchers.IO)
         else flowOf(emptyList())
@@ -217,6 +222,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pagedBrand(brand: String, series: String?, year: Int?): Flow<PagingData<Device>> =
         repo.pagedBrand(brand, series, year)
+
+    fun pagedSocDevices(soc: String): Flow<PagingData<Device>> = repo.pagedSocDevices(soc)
 
     fun brandSeries(brand: String): Flow<List<String>> =
         flow { emit(repo.brandSeries(brand)) }.flowOn(Dispatchers.IO)
