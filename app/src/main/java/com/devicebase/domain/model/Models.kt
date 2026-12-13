@@ -9,7 +9,7 @@ enum class DeviceStatus(val label: String) {
     DISCONTINUED("Снят с производства")
 }
 
-/** Неизвестные характеристики имеют нейтральные значения и не должны трактоваться как реальные нули. */
+/** Смартфон. Неизвестные значения хранятся как null и показываются как «Нет данных». */
 @Serializable
 data class Device(
     val id: String,
@@ -22,6 +22,7 @@ data class Device(
     val soc: String = "Нет данных",
     val displayInches: Double = 0.0,
     val resolution: String = "Нет данных",
+    /** null — в источнике не указано. */
     val refreshHz: Int? = null,
     val panel: String = "Нет данных",
     val peakNits: Int? = null,
@@ -34,28 +35,47 @@ data class Device(
     val mainCameraMp: Int? = null,
     val heightMm: Double? = null,
     val widthMm: Double? = null,
+    /** null — в источнике не указано. */
     val thicknessMm: Double? = null,
     val weightG: Int = 0,
     val ip: String? = null,
     val frame: String? = null,
     val back: String? = null,
-    val has5g: Boolean? = null,
+    /** null — в источнике не указано. */
+    val has5g: Boolean? = true,
     val usb: String? = null,
     val os: String = "Нет данных",
     val updateYears: Int? = null,
     val benchmarks: Map<String, String> = emptyMap(),
     val notes: String? = null,
+    /** Названия источников, из которых собраны данные. */
     val sources: List<String> = emptyList(),
+    /** Дата последнего обновления данных об устройстве (ГГГГ-ММ-ДД). */
     val updatedAt: String? = null,
+    /** Из какого источника пришло каждое поле: имя поля -> id источника. */
     val fieldSources: Map<String, String> = emptyMap(),
     val antutu: Int? = null,
     val geekbenchSingle: Int? = null,
     val geekbenchMulti: Int? = null,
+    /** Текущая минимальная цена в магазинах, евро (Kimovil). */
     val priceEur: Int? = null,
+    /** Медианная цена по найденным предложениям, евро. */
     val priceMedianEur: Int? = null,
     val priceOffers: Int? = null,
     val priceUpdatedAt: String? = null,
-    val priceHistory: Map<String, Int> = emptyMap()
+    /** История цены: дата (ГГГГ-ММ-ДД) -> медианная цена, евро. Накапливается при каждом обновлении каталога. */
+    val priceHistory: Map<String, Int> = emptyMap(),
+    /** Оценки NanoReview (0–100) для этого устройства. Это чужие оценки, они показываются отдельно от наших. */
+    val nrDisplay: Int? = null,
+    val nrCamera: Int? = null,
+    val nrPerformance: Int? = null,
+    val nrGaming: Int? = null,
+    val nrBattery: Int? = null,
+    val nrConnectivity: Int? = null,
+    val nrScore: Int? = null,
+    /** confirmed — ключевые параметры совпали у двух источников; conflict — расходятся; null — источник один. */
+    val verification: String? = null,
+    val verifyNote: String? = null
 ) {
     val fullName: String
         get() = if (name.startsWith(brand, ignoreCase = true)) name else "$brand $name"
@@ -67,22 +87,17 @@ data class Device(
 @Serializable
 data class Soc(
     val name: String,
-    val vendor: String = "Неизвестно",
+    val vendor: String,
+    /** 0 — неизвестно. */
     val nm: Int = 0,
     val cores: Int = 0,
     val cpu: String = "Нет данных",
     val gpu: String = "Нет данных",
+    /** 0 — неизвестно. */
     val year: Int = 0,
-    val classIndex: Int = 0,
-    val note: String? = null,
-    val antutuScore: Int? = null,
-    val geekbenchSingle: Int? = null,
-    val geekbenchMulti: Int? = null,
-    val gpuClockMhz: Int? = null,
-    val gpuCores: Int? = null,
-    val npuTops: Double? = null,
-    val modem: String? = null,
-    val sourceUrls: List<String> = emptyList()
+    /** Индекс класса чипа 0–100: редакторский у встроенных чипов, оценка NanoReview у чипов из обновления каталога. */
+    val classIndex: Int,
+    val note: String? = null
 )
 
 @Serializable
@@ -107,6 +122,7 @@ data class SavedComparison(
 data class CatalogPayload(
     val version: Int = 1,
     val source: String = "",
+    /** Необязательные сведения об источнике: id, название, тип (OFFICIAL, MEASURED, AGGREGATOR, MANUAL), дата. */
     val sourceId: String = "",
     val sourceName: String = "",
     val sourceKind: String = "",
@@ -148,6 +164,7 @@ data class CatalogFilter(
     val frames: Set<String> = emptySet(),
     val resolutionMinHeight: Int? = null
 ) {
+    /** Сколько фильтров включено (без текстового запроса). */
     fun activeCount(): Int {
         var n = 0
         if (brands.isNotEmpty()) n++
