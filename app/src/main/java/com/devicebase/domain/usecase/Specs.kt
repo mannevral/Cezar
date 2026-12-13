@@ -48,7 +48,11 @@ object Specs {
         Spec("Цена при выпуске", null,
             "Стартовая цена в США в долларах, если она известна. Региональные цены отличаются.", Direction.LOWER,
             { d, _ -> d.launchPriceUsd?.toDouble() },
-            { d, _ -> d.launchPriceUsd?.let { "\$$it" } ?: NO_DATA }),
+            { d, _ -> d.launchPriceUsd?.let { "\$it" } ?: NO_DATA }),
+        Spec("NanoReview: общий балл", null,
+            "Независимая оценка NanoReview по шкале от 0 до 100. Не смешивается с рейтингом ČEZAR.", Direction.HIGHER,
+            { d, _ -> d.nrScore?.takeIf { it > 0 }?.toDouble() },
+            { d, _ -> d.nrScore?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
 
         // ---- Дисплей
         Spec("Диагональ", Category.DISPLAY,
@@ -71,6 +75,8 @@ object Specs {
             "Максимальная яркость по заявлению производителя (обычно в HDR или на солнце). Выше — лучше читается на улице.",
             Direction.HIGHER, { d, _ -> d.peakNits?.toDouble() },
             { d, _ -> d.peakNits?.let { "$it нит" } ?: NO_DATA }),
+        Spec("NanoReview: дисплей", Category.DISPLAY, "Оценка экрана NanoReview по шкале от 0 до 100.",
+            Direction.HIGHER, { d, _ -> d.nrDisplay?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.nrDisplay?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
 
         // ---- Производительность
         Spec("Процессор (SoC)", Category.PERFORMANCE,
@@ -95,9 +101,18 @@ object Specs {
             Direction.HIGHER, { d, c -> c.scoring.soc(d)?.classIndex?.takeIf { it > 0 }?.toDouble() },
             { d, c -> c.scoring.soc(d)?.classIndex?.takeIf { it > 0 }?.toString() ?: NO_DATA }),
         Spec("Результаты бенчмарков", Category.PERFORMANCE,
-            "Результаты Geekbench, AnTuTu и других тестов. Показываются только проверенные значения, версии тестов не смешиваются.",
-            Direction.NONE, { _, _ -> null },
+            "Дополнительные измерения из источников, если они доступны.", Direction.NONE, { _, _ -> null },
             { d, _ -> if (d.benchmarks.isEmpty()) NO_DATA else d.benchmarks.entries.joinToString("\n") { "${it.key}: ${it.value}" } }),
+        Spec("AnTuTu", Category.PERFORMANCE, "Результат теста производительности AnTuTu. Сравнивать корректно только одинаковые версии теста.",
+            Direction.HIGHER, { d, _ -> d.antutu?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.antutu?.takeIf { it > 0 }?.toString() ?: NO_DATA }),
+        Spec("Geekbench 6 — одно ядро", Category.PERFORMANCE, "Производительность одного ядра CPU в Geekbench 6.",
+            Direction.HIGHER, { d, _ -> d.geekbenchSingle?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.geekbenchSingle?.takeIf { it > 0 }?.toString() ?: NO_DATA }),
+        Spec("Geekbench 6 — все ядра", Category.PERFORMANCE, "Многопоточная производительность CPU в Geekbench 6.",
+            Direction.HIGHER, { d, _ -> d.geekbenchMulti?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.geekbenchMulti?.takeIf { it > 0 }?.toString() ?: NO_DATA }),
+        Spec("NanoReview: производительность", Category.PERFORMANCE, "Оценка производительности NanoReview, отдельно от результатов бенчмарков.",
+            Direction.HIGHER, { d, _ -> d.nrPerformance?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.nrPerformance?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
+        Spec("NanoReview: игры", Category.PERFORMANCE, "Оценка игрового потенциала NanoReview.",
+            Direction.HIGHER, { d, _ -> d.nrGaming?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.nrGaming?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
 
         // ---- Память
         Spec("Оперативная память", Category.MEMORY,
@@ -115,11 +130,15 @@ object Specs {
             "Все тыловые модули: основной, ультраширокий, телефото и т. д.",
             Direction.NONE, { _, _ -> null },
             { d, _ -> if (d.cameras.isEmpty()) NO_DATA else d.cameras.joinToString("\n") }),
+        Spec("NanoReview: камера", Category.CAMERA, "Независимая оценка камеры NanoReview. Не выводится из числа мегапикселей.",
+            Direction.HIGHER, { d, _ -> d.nrCamera?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.nrCamera?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
 
         // ---- Аккумулятор
         Spec("Ёмкость аккумулятора", Category.BATTERY,
             "Ёмкость в мАч. Реальная автономность зависит ещё от экрана и процессора, поэтому сравнивать лучше устройства одного класса.",
             Direction.HIGHER, { d, _ -> d.batteryMah.toDouble().takeIf { it > 0 } }, { d, _ -> d.batteryMah.takeIf { it > 0 }?.let { "$it мАч" } ?: NO_DATA }),
+        Spec("NanoReview: автономность", Category.BATTERY, "Оценка автономности NanoReview по шкале от 0 до 100.",
+            Direction.HIGHER, { d, _ -> d.nrBattery?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.nrBattery?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
 
         // ---- Зарядка
         Spec("Проводная зарядка", Category.CHARGING,
@@ -153,6 +172,8 @@ object Specs {
         Spec("Порт USB", Category.CONNECTIVITY,
             "Тип и версия порта. USB 3.x быстрее копирует файлы, чем USB 2.0.", Direction.NONE,
             { _, _ -> null }, { d, _ -> d.usb ?: NO_DATA }),
+        Spec("NanoReview: связь", Category.CONNECTIVITY, "Оценка возможностей связи NanoReview.",
+            Direction.HIGHER, { d, _ -> d.nrConnectivity?.takeIf { it > 0 }?.toDouble() }, { d, _ -> d.nrConnectivity?.takeIf { it > 0 }?.let { "$it/100" } ?: NO_DATA }),
 
         // ---- Программное обеспечение
         Spec("ОС при выпуске", Category.SOFTWARE, "Версия и оболочка системы, с которой устройство вышло.", Direction.NONE,
