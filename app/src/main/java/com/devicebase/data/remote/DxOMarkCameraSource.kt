@@ -2,70 +2,163 @@ package com.devicebase.data.remote
 
 import com.devicebase.domain.model.Device
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Reads the public DXOMARK smartphone camera ranking.
- * DXOMARK scores are stored on their native scale: they are proprietary and
- * must not be normalized or averaged with NanoReview/PhoneArena scores.
+ * Reads actual DXOMARK smartphone camera-test articles.
+ *
+ * The reviews directory is paginated independently of the camera ranking.
+ * We first try the predictable article URL (the common DXOMARK permalink),
+ * then search the directory pages for an exact model-title match. Scores stay
+ * on DXOMARK's native scale and are never averaged with other providers.
  */
 class DxOMarkCameraSource {
+    private val positiveCache = ConcurrentHashMap<String, Map<String, String>>()
+
     suspend fun fetch(device: Device): Device? = withContext(Dispatchers.IO) {
-        val doc = runCatching {
-            Jsoup.connect("https://www.dxomark.com/smartphones/")
-                .userAgent("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131 Safari/537.36")
-                .timeout(25_000)
-                .followRedirects(true)
-                .get()
-        }.getOrNull() ?: return@withContext null
+        val cacheKey = normalize(device.fullName)
+        positiveCache[cacheKey]?.let { return@withContext applyScores(device, it) }
 
-        fun normalize(value: String): String = value.lowercase()
-            .replace(Regex("[^a-z0-9]+"), " ").trim()
-        val expected = normalize(device.fullName).split(" ").filter { it.length > 1 }
-        if (expected.isEmpty()) return@withContext null
+        val article = findCameraArticle(device) ?: return@withContext null
+        val scores = parseCameraScores(article) ?: return@withContext null
+        positiveCache[cacheKey] = scores
+        applyScores(device, scores)
+    }
 
-        val values = linkedMapOf<String, String>()
-        doc.select("table").forEach tableLoop@ { table ->
-            val header = table.select("thead tr").lastOrNull()
-                ?: table.select("tr").firstOrNull { it.select("th").isNotEmpty() }
-                ?: return@tableLoop
-            val headers = header.select("th,td").map { normalize(it.text()) }
-            if (headers.isEmpty()) return@tableLoop
+    private suspend fun findCameraArticle(device: Device): Document? {
+        val expected = modelTokens(device.fullName)
+        if (expected.isEmpty()) return null
 
-            table.select("tbody tr, tr").forEach rowLoop@ { row ->
-                if (row === header) return@rowLoop
-                val cells = row.select("th,td").map { it.text().trim() }
-                if (cells.size < 2) return@rowLoop
-                // Ranking tables may put rank in the first column and device name in the second.
-                val matchingName = cells.any { cell ->
-                    val actual = normalize(cell).split(" ").filter { it.length > 1 }
-                    expected.all { it in actual } && actual.size <= expected.size + 2
-                }
-                // Exact token coverage avoids confusing e.g. Pro and Pro XL variants.
-                if (!matchingName) return@rowLoop
-
-                headers.forEachIndexed { index, label ->
-                    val raw = cells.getOrNull(index) ?: return@forEachIndexed
-                    val key = when {
-                        label == "camera" || label.contains("overall camera") -> "dxomark.cameraScore"
-                        label == "photo" || label.contains("photo score") -> "dxomark.photoScore"
-                        label == "video" || label.contains("video score") -> "dxomark.videoScore"
-                        label.contains("portrait") -> "dxomark.portraitScore"
-                        label.contains("lowlight") || label.contains("low light") -> "dxomark.lowLightScore"
-                        label == "zoom" || label.contains("zoom score") -> "dxomark.zoomScore"
-                        else -> null
-                    }
-                    val number = Regex("(?<![A-Za-z])\\d{2,3}(?:\\.\\d+)?").find(raw)?.value
-                    if (key != null && number != null) values[key] = number
-                }
+        // DXOMARK uses slugs such as /apple-iphone-17-camera-test/.
+        val directSlug = slug(device.fullName) + "-camera-test"
+        fetchDocument("$ARTICLE_BASE$directSlug/")?.let { document ->
+            if (isExactModel(device.fullName, document.selectFirst("h1")?.text().orEmpty())) {
+                return document
             }
         }
-        if (values.isEmpty()) return@withContext null
+
+        // Fallback: search every page of the real "All smartphone tests"
+        // directory. The directory includes camera, selfie, display and battery
+        // tests, so only links explicitly labelled as camera tests are accepted.
+        val firstPage = fetchDocument(REVIEWS_URL) ?: return null
+        findMatchingCameraLink(firstPage, device.fullName)?.let { url ->
+            return fetchDocument(url)
+        }
+
+        val maxPage = firstPage.select("a[href]")
+            .mapNotNull { Regex("/page/(\\d+)/").find(it.attr("href"))?.groupValues?.getOrNull(1)?.toIntOrNull() }
+            .maxOrNull()
+            ?.coerceIn(1, MAX_DIRECTORY_PAGES)
+            ?: 1
+        if (maxPage <= 1) return null
+
+        // Fetch a few listing pages concurrently; stop as soon as the exact
+        // model is found. Only directory pages are fetched here, not every review.
+        var page = 2
+        while (page <= maxPage) {
+            val pageNumbers = (page..minOf(page + PAGE_BATCH_SIZE - 1, maxPage)).toList()
+            val documents = coroutineScope {
+                pageNumbers.map { number ->
+                    async(Dispatchers.IO) { number to fetchDocument("$REVIEWS_URL/page/$number/") }
+                }.awaitAll()
+            }
+            for ((_, document) in documents) {
+                if (document == null) continue
+                val url = findMatchingCameraLink(document, device.fullName) ?: continue
+                fetchDocument(url)?.let { article ->
+                    if (isExactModel(device.fullName, article.selectFirst("h1")?.text().orEmpty())) {
+                        return article
+                    }
+                }
+            }
+            page += PAGE_BATCH_SIZE
+        }
+        return null
+    }
+
+    private fun findMatchingCameraLink(document: Document, fullName: String): String? {
+        return document.select("a[href]").firstOrNull { link ->
+            val label = link.text().trim()
+            label.contains("camera", ignoreCase = true) &&
+                label.contains("test", ignoreCase = true) &&
+                isExactModel(fullName, label)
+        }?.absUrl("href")?.takeIf { it.startsWith("https://www.dxomark.com/") }
+    }
+
+    private fun parseCameraScores(document: Document): Map<String, String>? {
+        val title = document.selectFirst("h1")?.text().orEmpty()
+        if (title.isBlank()) return null
+        val body = document.body()?.text().orEmpty()
+        val titleIndex = body.indexOf(title, ignoreCase = true).takeIf { it >= 0 } ?: 0
+        val relevantText = body.substring(titleIndex).take(2_500)
+
+        // On DXOMARK camera-test pages the global score is printed immediately
+        // before the "camera" label. Do not mistake unrelated ranking numbers
+        // or the "BEST" use-case reference values for this device's score.
+        val cameraScore = Regex("\\b(\\d{2,3})\\s+camera\\b", RegexOption.IGNORE_CASE)
+            .find(relevantText)?.groupValues?.getOrNull(1)
+            ?: return null
+
+        val values = linkedMapOf("dxomark.cameraScore" to cameraScore)
+        val scoringText = body.substringAfter("Scoring", "").take(5_000)
+        Regex("\\b(\\d{2,3})\\s+Photo\\b", RegexOption.IGNORE_CASE)
+            .find(scoringText)?.groupValues?.getOrNull(1)?.let { values["dxomark.photoScore"] = it }
+        Regex("\\b(\\d{2,3})\\s+Video\\b", RegexOption.IGNORE_CASE)
+            .find(scoringText)?.groupValues?.getOrNull(1)?.let { values["dxomark.videoScore"] = it }
+        return values
+    }
+
+    private fun applyScores(device: Device, values: Map<String, String>): Device =
         device.copy(
             benchmarks = device.benchmarks + values,
             fieldSources = device.fieldSources + values.keys.associateWith { "dxomark-measured" },
             sources = (device.sources + "DXOMARK camera tests").distinct()
         )
+
+    private fun fetchDocument(url: String): Document? = runCatching {
+        Jsoup.connect(url)
+            .userAgent(USER_AGENT)
+            .header("Accept-Language", "en-US,en;q=0.9")
+            .timeout(12_000)
+            .followRedirects(true)
+            .get()
+    }.getOrNull()
+
+    private fun isExactModel(fullName: String, candidateTitle: String): Boolean {
+        val expected = modelTokens(fullName)
+        val actual = modelTokens(candidateTitle)
+        if (expected.isEmpty() || actual.isEmpty() || !actual.containsAll(expected)) return false
+        // Permit harmless article suffixes, but never confuse e.g. iPhone 17
+        // with iPhone 17 Pro or a base model with its Ultra/Plus variant.
+        val extras = actual - expected
+        return extras.all { it in ALLOWED_TITLE_SUFFIXES }
+    }
+
+    private fun modelTokens(value: String): Set<String> =
+        normalize(value).split(" ")
+            .filter { it.length > 1 && it !in TITLE_STOP_WORDS }
+            .toSet()
+
+    private fun normalize(value: String): String =
+        value.lowercase().replace(Regex("[^a-z0-9]+"), " ").trim()
+
+    private fun slug(value: String): String =
+        value.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+
+    private companion object {
+        const val REVIEWS_URL = "https://www.dxomark.com/category/smartphone-reviews/"
+        const val ARTICLE_BASE = "https://www.dxomark.com/"
+        const val MAX_DIRECTORY_PAGES = 100
+        const val PAGE_BATCH_SIZE = 4
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+        val TITLE_STOP_WORDS = setOf("camera", "test", "results", "review", "smartphone")
+        val ALLOWED_TITLE_SUFFIXES = setOf("5g", "global", "version")
     }
 }
