@@ -74,7 +74,7 @@ private fun SwitchItem(title: String, subtitle: String? = null, checked: Boolean
 @Composable
 fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
     val s by vm.settings.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val deviceCount by vm.catalogDeviceCount.collectAsStateWithLifecycle()
     val pad = LocalPad.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var showLicenses by remember { mutableStateOf(false) }
@@ -140,7 +140,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
 
             Group("Данные каталога")
             ListItem(
-                headlineContent = { Text("Устройств в базе: ${devices.size}") },
+                headlineContent = { Text("Устройств в базе: ${deviceCount}") },
                 supportingContent = { Text("Встроенный каталог работает без интернета. Данные могут содержать неточности — сверяйтесь с сайтами производителей.") }
             )
             ListItem(
