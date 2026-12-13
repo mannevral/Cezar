@@ -111,6 +111,8 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val enrichingIds by vm.enrichingDeviceIds.collectAsStateWithLifecycle()
+    val isEnriching = id in enrichingIds
     val context = LocalContext.current
     val pad = LocalPad.current
     val animate = LocalAnimations.current
@@ -143,7 +145,17 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                 )
             }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        if (isEnriching) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Spacer(Modifier.height(16.dp))
+                    Text("Проверяем NanoReview, GSMArena и Kimovil…", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Собираем характеристики из нескольких источников. Это может занять время.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        } else LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Card(
                     Modifier.fillMaxWidth().padding(pad),
