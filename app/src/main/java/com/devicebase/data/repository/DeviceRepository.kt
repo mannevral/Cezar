@@ -58,9 +58,12 @@ class DeviceRepository(
     suspend fun upsertDevices(devices: List<Device>) {
         if (devices.isEmpty()) return
         ratingBuildMutex.withLock {
-            // Any catalog mutation invalidates materialized ranking indexes.
-            deviceDao.clearRatings()
-            deviceDao.clearRatingStates()
+            // Any catalog mutation invalidates materialized ranking indexes, but only
+            // pay the DELETE cost once if an index actually exists.
+            if (deviceDao.hasRatingCache()) {
+                deviceDao.clearRatings()
+                deviceDao.clearRatingStates()
+            }
             devices.chunked(200).forEach { batch ->
                 deviceDao.upsertAll(batch.map { it.toEntity() })
             }
