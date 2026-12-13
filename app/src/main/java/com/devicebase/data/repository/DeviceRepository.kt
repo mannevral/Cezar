@@ -128,6 +128,13 @@ class DeviceRepository(
         }
     }
 
+    suspend fun loadDeviceBatch(offset: Int, limit: Int): List<Device> =
+        deviceDao.pageAll(offset, limit).map { row ->
+            runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrElse {
+                Device(id = row.id, brand = row.brand, name = row.name, year = row.year)
+            }
+        }
+
     suspend fun brands(): List<String> = deviceDao.brands()
     suspend fun maxYear(): Int = deviceDao.maxYear()
     suspend fun brandCounts(): List<BrandCountRow> = deviceDao.brandCounts()
