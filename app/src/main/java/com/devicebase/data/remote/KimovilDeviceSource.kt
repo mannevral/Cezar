@@ -109,6 +109,30 @@ class KimovilDeviceSource {
         val added = listOf(diagonal, panel, resolution, refresh, peakNits, weight, battery, wired, chipset, cpu, gpu, ip, os, antutu, mainCameraMp, widthMm, heightMm, thicknessMm).count { it != null } +
             listOf(ram.isNotEmpty(), storage.isNotEmpty()).count { it }
         if (added == 0) return@withContext null
+        val sourceFields = buildMap<String, String> {
+            if (chipset != null) put("soc", "kimovil-online")
+            if (diagonal != null) put("displayInches", "kimovil-online")
+            if (panel != null) put("panel", "kimovil-online")
+            if (resolution != null) put("resolution", "kimovil-online")
+            if (refresh != null) put("refreshHz", "kimovil-online")
+            if (peakNits != null) put("peakNits", "kimovil-online")
+            if (weight != null) put("weightG", "kimovil-online")
+            if (widthMm != null) put("widthMm", "kimovil-online")
+            if (heightMm != null) put("heightMm", "kimovil-online")
+            if (thicknessMm != null) put("thicknessMm", "kimovil-online")
+            if (battery != null) put("batteryMah", "kimovil-online")
+            if (wired != null) put("wiredW", "kimovil-online")
+            if (ram.isNotEmpty()) put("ramGb", "kimovil-online")
+            if (storage.isNotEmpty()) put("storageGb", "kimovil-online")
+            if (ip != null) put("ip", "kimovil-online")
+            if (os != null) put("os", "kimovil-online")
+            if (antutu != null) put("antutu", "kimovil-online")
+            if (mainCameraMp != null) put("mainCameraMp", "kimovil-online")
+            if (cameraModules.isNotEmpty()) put("cameras", "kimovil-online")
+            if (has5g != null) put("has5g", "kimovil-online")
+            if (usb != null) put("usb", "kimovil-online")
+            if (updateYears != null) put("updateYears", "kimovil-online")
+        }
 
         val enriched = device.copy(
             soc = chipset ?: device.soc,
