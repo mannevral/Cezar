@@ -202,7 +202,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             json = json,
                             onMeta = { meta ->
                                 seedVersion = meta.version
-                                shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version
+                                shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version || settingsRepo.catalogIndexVersion() < 2
                             },
                             shouldReadDevices = { shouldSeed },
                             onDevices = { batch -> if (shouldSeed) repo.upsertDevices(batch) },
@@ -211,7 +211,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
                 _socs.value = withContext(Dispatchers.Default) { mergeSocs(_socs.value, cached) }
-                if (shouldSeed) settingsRepo.setSeedVersion(seedVersion)
+                if (shouldSeed) {
+                    settingsRepo.setSeedVersion(seedVersion)
+                    settingsRepo.setCatalogIndexVersion(2)
+                }
                 refreshCatalogMetadata()
                 _status.value = LoadStatus.Ready
                 val auto = settingsRepo.settings.first().autoSync
