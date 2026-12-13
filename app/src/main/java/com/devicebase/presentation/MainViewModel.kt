@@ -9,6 +9,7 @@ import com.devicebase.data.local.AppDatabase
 import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
 import com.devicebase.data.remote.NanoReviewDeviceSource
+import com.devicebase.data.remote.GsmArenaDeviceSource
 import com.devicebase.data.remote.SeedLoader
 import com.devicebase.data.remote.StreamCatalogMeta
 import com.devicebase.data.remote.StreamingCatalogReader
@@ -87,6 +88,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val settingsRepo = SettingsRepository(app)
     private val remote = HttpCatalogSource(json)
     private val nanoReviewDetails = NanoReviewDeviceSource()
+    private val gsmArenaDetails = GsmArenaDeviceSource()
     private val enrichmentAttempts = ConcurrentHashMap<String, Long>()
     private val rateLimiter = RateLimiter(2_000)
 
@@ -270,19 +272,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     ?: return@launch
                 val normalized = Normalizer.normalize(current)
                 if (normalized != current) withContext(Dispatchers.IO) { repo.upsertDevices(listOf(normalized)) }
-                rateLimiter.acquire()
-                val enriched = nanoReviewDetails.fetch(normalized) ?: return@launch
-                val meta = StreamCatalogMeta(
-                    source = "NanoReview",
-                    sourceId = "nanoreview-online",
-                    sourceName = "NanoReview (онлайн)",
-                    sourceKind = SourceKind.AGGREGATOR.name,
-                    updatedAt = LocalDate.now().toString()
-                )
-                CatalogIngestor.ingestBatch(
-                    listOf(enriched), meta, SourceKind.AGGREGATOR,
-                    "NanoReview (онлайн)", repo
-                )
+                // Query every source independently: later sources fill only fields
+                // still missing in Room and never erase values already obtained.
+                val nano = runCatching {
+                    rateLimiter.acquire()
+                    nanoReviewDetails.fetch(normalized)
+                }.onFailure { Log.w(TAG, "NanoReview недоступен для $id", it) }.getOrNull()
+                if (nano != null) {
+                    val meta = StreamCatalogMeta(
+                        source = "NanoReview",
+                        sourceId = "nanoreview-online",
+                        sourceName = "NanoReview (онлайн)",
+                        sourceKind = SourceKind.AGGREGATOR.name,
+                        updatedAt = LocalDate.now().toString()
+                    )
+                    CatalogIngestor.ingestBatch(
+                        listOf(nano), meta, SourceKind.AGGREGATOR,
+                        "NanoReview (онлайн)", repo
+                    )
+                }
+
+                // Reload the merged record so GSMArena only has to fill remaining gaps.
+                val afterNano = withContext(Dispatchers.IO) {
+                    repo.findDevices(listOf(id)).firstOrNull()
+                } ?: normalized
+                val gsm = runCatching {
+                    rateLimiter.acquire()
+                    gsmArenaDetails.fetch(afterNano)
+                }.onFailure { Log.w(TAG, "GSMArena недоступен для $id", it) }.getOrNull()
+                if (gsm != null) {
+                    val meta = StreamCatalogMeta(
+                        source = "GSMArena",
+                        sourceId = "gsmarena-online",
+                        sourceName = "GSMArena (онлайн)",
+                        sourceKind = SourceKind.AGGREGATOR.name,
+                        updatedAt = LocalDate.now().toString()
+                    )
+                    CatalogIngestor.ingestBatch(
+                        listOf(gsm), meta, SourceKind.AGGREGATOR,
+                        "GSMArena (онлайн)", repo
+                    )
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
