@@ -78,6 +78,14 @@ object CatalogMerger {
         else -> false
     }
 
+    private fun fieldSourcePriority(sourceId: String?): Int = when {
+        sourceId == null || sourceId == "local" -> SourceKind.LOCAL.priority
+        sourceId.contains("nanoreview", ignoreCase = true) -> SourceKind.PREFERRED_AGGREGATOR.priority
+        sourceId.contains("gsmarena", ignoreCase = true) || sourceId.contains("kimovil", ignoreCase = true) -> SourceKind.AGGREGATOR.priority
+        sourceId.contains("official", ignoreCase = true) -> SourceKind.OFFICIAL.priority
+        else -> SourceKind.LOCAL.priority
+    }
+
     private fun same(a: Any?, b: Any?): Boolean =
         if (a is Number && b is Number) kotlin.math.abs(a.toDouble() - b.toDouble()) < 1e-6 else a == b
 
@@ -122,11 +130,23 @@ object CatalogMerger {
                     device = field.set(device, incomingValue)
                     device = device.copy(fieldSources = device.fieldSources + (field.name to source.id))
                 }
-                !same(baseValue, incomingValue) -> conflicts += Conflict(
+                !same(baseValue, incomingValue) && source.kind.priority > fieldSourcePriority(device.fieldSources[field.name]) -> {
+                    conflicts += Conflict(
                     deviceId = device.id,
                     field = field.name,
                     keptValue = baseValue.toString(),
                     keptSource = device.fieldSources[field.name] ?: "?",
+                    droppedValue = incomingValue.toString(),
+                    droppedSource = source.id
+                    )
+                    device = field.set(device, incomingValue)
+                    device = device.copy(fieldSources = device.fieldSources + (field.name to source.id))
+                }
+                !same(baseValue, incomingValue) -> conflicts += Conflict(
+                    deviceId = device.id,
+                    field = field.name,
+                    keptValue = baseValue.toString(),
+                    keptSource = device.fieldSources[field.name] ?: "local",
                     droppedValue = incomingValue.toString(),
                     droppedSource = source.id
                 )
