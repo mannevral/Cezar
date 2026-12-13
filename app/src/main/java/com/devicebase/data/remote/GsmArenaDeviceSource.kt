@@ -42,14 +42,19 @@ class GsmArenaDeviceSource {
         if (title.isBlank() || !identityMatches(device, title)) return@withContext null
 
         val rows = linkedMapOf<String, String>()
+        var section = ""
         page.select("#specs-list tr, table.specs-list-table tr").forEach { row ->
+            val heading = row.selectFirst("th[colspan], th")?.text()?.trim().orEmpty()
+            if (heading.isNotBlank() && row.selectFirst("td.ttl") == null) section = norm(heading)
             val key = row.selectFirst("td.ttl")?.text()?.trim().orEmpty()
             val value = row.selectFirst("td.nfo")?.text()?.trim().orEmpty()
-            if (key.isNotBlank() && value.isNotBlank()) rows[norm(key)] = value
+            if (key.isNotBlank() && value.isNotBlank()) rows["${section} ${norm(key)}".trim()] = value
         }
         fun field(vararg labels: String): String? {
             val wanted = labels.map(::norm)
-            return rows.entries.firstOrNull { (k, _) -> wanted.any { k == it || k.startsWith("$it ") } }?.value
+            return rows.entries.firstOrNull { (k, _) ->
+                wanted.any { k == it || k.endsWith(" $it") || k.contains(" $it ") }
+            }?.value
         }
         fun int(raw: String?, range: IntRange): Int? =
             raw?.let { Regex("\\d{1,6}").find(it)?.value?.toIntOrNull() }?.takeIf { it in range }
@@ -69,9 +74,8 @@ class GsmArenaDeviceSource {
                 "${maxOf(m.groupValues[1].toInt(), m.groupValues[2].toInt())}x${minOf(m.groupValues[1].toInt(), m.groupValues[2].toInt())}"
             }
         }
-        val hz = int(field("Display", "Type")?.let { null } ?: rows["display"], 30..250)
-            ?: rows.entries.firstOrNull { it.key.contains("display") && it.value.contains("Hz", true) }?.value?.let { int(it, 30..250) }
-        val battery = int(field("Type")?.takeIf { it.contains("mAh", true) } ?: rows.entries.firstOrNull { it.key.contains("battery") }?.value, 1000..12000)
+        val hz = rows.entries.firstOrNull { it.key.startsWith("display ") && it.value.contains("Hz", true) }?.value?.let { int(it, 30..250) }
+        val battery = rows.entries.firstOrNull { it.key.startsWith("battery ") && it.value.contains("mAh", true) }?.value?.let { int(it, 1000..12000) }
         val weight = int(field("Weight"), 70..800)
         val dims = dimensions()
         val internal = field("Internal").orEmpty()
