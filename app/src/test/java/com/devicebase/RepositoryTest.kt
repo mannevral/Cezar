@@ -30,6 +30,12 @@ private class FakeDeviceDao : DeviceDao {
     val state = MutableStateFlow<List<DeviceEntity>>(emptyList())
     override fun observeAll(): Flow<List<DeviceEntity>> = state
     override suspend fun count(): Int = state.value.size
+    override suspend fun catalogDeviceIds(): List<String> = state.value.filter { it.json.contains("TechAPI") || it.json.contains("NanoReview") }.map { it.id }
+    override suspend fun deleteDevices(ids: List<String>): Int {
+        val before = state.value.size
+        state.value = state.value.filterNot { it.id in ids }
+        return before - state.value.size
+    }
     override suspend fun deleteUnsupportedDevices(): Int {
         val allowed = setOf("Apple", "Samsung", "Google", "OnePlus", "Xiaomi", "Redmi", "POCO", "Nothing", "OPPO", "Vivo", "Realme", "iQOO", "Motorola", "Sony", "ASUS", "Huawei", "Honor", "ZTE", "Nubia", "Tecno", "Infinix", "Meizu", "Fairphone", "Sharp", "TCL", "Lenovo")
         val before = state.value.size
@@ -131,6 +137,19 @@ class RepositoryTest {
         val user = r.userData.first().getValue("a")
         assertTrue(user.favorite)
         assertEquals("купить в январе", user.note)
+    }
+
+    @Test
+    fun staleCatalogVariantsAreRemovedButOtherSourcesRemain() = runBlocking {
+        val r = repo()
+        r.upsertDevices(listOf(
+            testDevice("samsung-s25-128", brand = "Samsung", name = "Galaxy S25", sources = listOf("TechAPI")),
+            testDevice("samsung-s25-256", brand = "Samsung", name = "Galaxy S25", sources = listOf("NanoReview")),
+            testDevice("pixel-online", brand = "Google", name = "Pixel online", sources = listOf("GSMArena"))
+        ))
+        val removed = r.pruneStaleCatalogDevices(setOf("samsung-s25-256"))
+        assertEquals(1, removed)
+        assertEquals(setOf("samsung-s25-256", "pixel-online"), r.devices.first().map { it.id }.toSet())
     }
 
     @Test
