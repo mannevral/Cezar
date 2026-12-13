@@ -230,6 +230,15 @@ class FinderTest {
 
 class FactCheckEngineTest {
     @Test
+    fun cameraScoreCombinesNanoReviewAndPhoneArenaWithoutBrandBias() {
+        val device = testDevice("camera-test").copy(
+            nrCamera = 80,
+            benchmarks = mapOf("phonearena.cameraScore" to "160")
+        )
+        assertEquals(90.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+    }
+
+    @Test
     fun cameraScoreWithoutIndependentLabEvidenceIsFlaggedButNotRewritten() {
         val device = testDevice("apple").copy(
             brand = "Apple",
