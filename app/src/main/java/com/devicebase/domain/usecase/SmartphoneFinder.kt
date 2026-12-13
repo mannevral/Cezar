@@ -37,20 +37,20 @@ object SmartphoneFinder {
     private const val MIN_WEIGHT = 0.3f
     private const val PENALTY = 10.0
 
-    fun focusScore(d: Device, f: Focus, scoring: Scoring): Double = when (f) {
-        Focus.CAMERA -> scoring.score(d, Category.CAMERA) ?: 0.0
-        Focus.PERFORMANCE -> scoring.score(d, Category.PERFORMANCE) ?: 0.0
-        Focus.BATTERY -> scoring.score(d, Category.BATTERY) ?: 0.0
-        Focus.DISPLAY -> scoring.score(d, Category.DISPLAY) ?: 0.0
+    fun focusScore(d: Device, f: Focus, scoring: Scoring): Double? = when (f) {
+        Focus.CAMERA -> scoring.score(d, Category.CAMERA)
+        Focus.PERFORMANCE -> scoring.score(d, Category.PERFORMANCE)
+        Focus.BATTERY -> scoring.score(d, Category.BATTERY)
+        Focus.DISPLAY -> scoring.score(d, Category.DISPLAY)
         Focus.COMPACT -> scoring.compactness(d)
-        Focus.SOFTWARE -> scoring.score(d, Category.SOFTWARE) ?: 0.0
+        Focus.SOFTWARE -> scoring.score(d, Category.SOFTWARE)
     }
 
     fun find(devices: List<Device>, criteria: FinderCriteria, scoring: Scoring): List<FinderResult> {
         val candidates = devices.filter { d ->
             (criteria.brands.isEmpty() || d.brand in criteria.brands) &&
-                d.maxRam >= criteria.minRamGb &&
-                d.maxStorage >= criteria.minStorageGb &&
+                (d.maxRam == 0 || d.maxRam >= criteria.minRamGb) &&
+                (d.maxStorage == 0 || d.maxStorage >= criteria.minStorageGb) &&
                 (criteria.budgetUsd == null || d.launchPriceUsd == null || d.launchPriceUsd <= criteria.budgetUsd)
         }
         // Вес критерия возводим в квадрат, чтобы сдвиг ползунка заметно менял выдачу.
@@ -58,7 +58,7 @@ object SmartphoneFinder {
         val totalWeight = Focus.values().sumOf { w2(it) }
         // Абсолютный балл у похожих флагманов почти одинаков, поэтому половина оценки — место среди кандидатов (перцентиль).
         val sorted: Map<Focus, DoubleArray> = Focus.values().associateWith { f ->
-            DoubleArray(candidates.size) { i -> focusScore(candidates[i], f, scoring) }.also { it.sort() }
+            candidates.mapNotNull { d -> focusScore(d, f, scoring) }.toDoubleArray().also { it.sort() }
         }
         fun lowerBound(a: DoubleArray, x: Double): Int {
             var lo = 0; var hi = a.size
@@ -82,13 +82,20 @@ object SmartphoneFinder {
             val met = mutableListOf<String>()
             val unmet = mutableListOf<String>()
             var weighted = 0.0
+            var availableWeight = 0.0
             var penalty = 0.0
 
             for (f in Focus.values()) {
                 val w = (criteria.weights[f] ?: 0f)
                 val s = focusScore(d, f, scoring)
+                if (s == null) {
+                    if (w >= MIN_WEIGHT) unmet += "${f.label}: нет подтверждённых данных"
+                    continue
+                }
+                val criterionWeight = if (totalWeight > 0) w2(f) else 1.0
                 val blended = 0.5 * s + 0.5 * percentile(f, s)
-                weighted += if (totalWeight > 0) blended * w2(f) / totalWeight else blended / Focus.values().size
+                weighted += blended * criterionWeight
+                availableWeight += criterionWeight
                 if (w >= MIN_WEIGHT) {
                     if (s >= STRONG) met += "${f.label}: ${s.toInt()}/100"
                     else if (s < WEAK) unmet += "${f.label}: только ${s.toInt()}/100"
@@ -103,20 +110,43 @@ object SmartphoneFinder {
                     met += "Укладывается в бюджет (\$${d.launchPriceUsd})"
                 }
             }
-            val minIn = criteria.minInches
-            val maxIn = criteria.maxInches
-            if (minIn != null || maxIn != null) {
-                val tooSmall = minIn != null && d.displayInches < minIn
-                val tooBig = maxIn != null && d.displayInches > maxIn
-                if (tooSmall || tooBig) {
-                    unmet += "Диагональ ${d.displayInches}″ вне желаемого диапазона"
-                    penalty += PENALTY
-                } else {
-                    met += "Диагональ ${d.displayInches}″ подходит"
+            if (criteria.minRamGb > 0) {
+                when {
+                    d.maxRam == 0 -> {
+                        unmet += "Оперативная память неизвестна — требование ${criteria.minRamGb} ГБ проверить нельзя"
+                        penalty += PENALTY / 2
+                    }
+                    d.maxRam >= criteria.minRamGb -> met += "Оперативной памяти не менее ${criteria.minRamGb} ГБ"
+                }
+            }
+            if (criteria.minStorageGb > 0) {
+                when {
+                    d.maxStorage == 0 -> {
+                        unmet += "Объём накопителя неизвестен — требование ${criteria.minStorageGb} ГБ проверить нельзя"
+                        penalty += PENALTY / 2
+                    }
+                    d.maxStorage >= criteria.minStorageGb -> met += "Накопитель не менее ${criteria.minStorageGb} ГБ"
                 }
             }
 
-            val score = (weighted - penalty).coerceIn(0.0, 100.0)
+            val minIn = criteria.minInches
+            val maxIn = criteria.maxInches
+            if (minIn != null || maxIn != null) {
+                if (d.displayInches <= 0.0) {
+                    unmet += "Диагональ неизвестна — проверить диапазон нельзя"
+                } else {
+                    val tooSmall = minIn != null && d.displayInches < minIn
+                    val tooBig = maxIn != null && d.displayInches > maxIn
+                    if (tooSmall || tooBig) {
+                        unmet += "Диагональ ${d.displayInches}″ вне желаемого диапазона"
+                        penalty += PENALTY
+                    } else {
+                        met += "Диагональ ${d.displayInches}″ подходит"
+                    }
+                }
+            }
+
+            val score = (if (availableWeight > 0.0) weighted / availableWeight else 0.0).minus(penalty).coerceIn(0.0, 100.0)
             val top = met.firstOrNull { it.contains("/100") }
             val summary = when {
                 top != null && unmet.isEmpty() -> "Рекомендуем: подходит по всем важным критериям, сильнее всего — $top."
