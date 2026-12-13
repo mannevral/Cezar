@@ -101,6 +101,16 @@ interface DeviceDao {
     @Query("SELECT COUNT(*) FROM devices")
     suspend fun count(): Int
 
+    @Query("""
+        DELETE FROM devices
+        WHERE brand NOT IN (
+            'Apple','Samsung','Google','OnePlus','Xiaomi','Redmi','POCO','Nothing',
+            'OPPO','Vivo','Realme','iQOO','Motorola','Sony','ASUS','Huawei','Honor',
+            'ZTE','Nubia','Tecno','Infinix','Meizu','Fairphone','Sharp','TCL','Lenovo'
+        )
+    """)
+    suspend fun deleteUnsupportedDevices(): Int
+
     @Query("SELECT * FROM devices WHERE id IN (:ids)")
     suspend fun findByIds(ids: List<String>): List<DeviceEntity>
 
@@ -200,6 +210,7 @@ interface DeviceDao {
         SELECT devices.*, device_ratings.value AS ratingValue
         FROM devices INNER JOIN device_ratings ON devices.id = device_ratings.deviceId
         WHERE device_ratings.kind = :kind
+          AND (:kind != 'COMPACT' OR (devices.year >= 2020 AND devices.displayInches BETWEEN 4.5 AND 7.5 AND devices.weightG > 0 AND (devices.os LIKE 'Android%' OR devices.os LIKE 'iOS%')))
         ORDER BY device_ratings.value DESC, devices.year DESC
         LIMIT :limit
     """)
@@ -240,6 +251,7 @@ interface DeviceDao {
           AND (:yearFrom IS NULL OR devices.year >= :yearFrom)
           AND (:minPrice IS NULL OR (devices.launchPriceUsd IS NOT NULL AND devices.launchPriceUsd >= :minPrice))
           AND (:maxPrice IS NULL OR (devices.launchPriceUsd IS NOT NULL AND devices.launchPriceUsd <= :maxPrice))
+          AND (:kind != 'COMPACT' OR (devices.year >= 2020 AND devices.displayInches BETWEEN 4.5 AND 7.5 AND devices.weightG > 0 AND (devices.os LIKE 'Android%' OR devices.os LIKE 'iOS%')))
         ORDER BY
           CASE WHEN :ascending = 1 THEN device_ratings.value END ASC,
           CASE WHEN :ascending = 0 THEN device_ratings.value END DESC,
