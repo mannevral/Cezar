@@ -24,6 +24,8 @@ class DeviceRepository(
     private val decoded = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Device>>()
 
     val devices: Flow<List<Device>> = deviceDao.observeAll().map { list ->
+        val activeIds = list.mapTo(HashSet(list.size)) { it.id }
+        decoded.keys.retainAll(activeIds)
         list.mapNotNull { e ->
             val hit = decoded[e.id]
             if (hit != null && hit.first == e.json) {
