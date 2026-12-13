@@ -133,6 +133,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
             )
             SwitchItem("Компактный интерфейс", "Меньше отступов", s.compact) { vm.setCompact(it) }
             SwitchItem("Анимации интерфейса", "Переходы и раскрытие блоков", s.animations) { vm.setAnimations(it) }
+            SwitchItem("Лёгкий режим", "Меньше визуальных эффектов и фоновых пересчётов на слабых устройствах", s.lightMode) { vm.setLightMode(it) }
 
             Group("Единицы измерения")
             SwitchItem("Имперские единицы", "Дюймы и унции вместо миллиметров и граммов", s.imperial) { vm.setImperial(it) }
