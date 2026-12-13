@@ -16,19 +16,19 @@ data class Device(
     val brand: String,
     val name: String,
     val series: String = "",
-    val year: Int,
+    val year: Int = 0,
     val status: DeviceStatus = DeviceStatus.AVAILABLE,
     val launchPriceUsd: Int? = null,
     val soc: String = "Нет данных",
-    val displayInches: Double,
-    val resolution: String,
+    val displayInches: Double = 0.0,
+    val resolution: String = "Нет данных",
     /** null — в источнике не указано. */
     val refreshHz: Int? = null,
     val panel: String = "Нет данных",
     val peakNits: Int? = null,
     val ramGb: List<Int> = emptyList(),
     val storageGb: List<Int> = emptyList(),
-    val batteryMah: Int,
+    val batteryMah: Int = 0,
     val wiredW: Double? = null,
     val wirelessW: Double? = null,
     val cameras: List<String> = emptyList(),
@@ -37,7 +37,7 @@ data class Device(
     val widthMm: Double? = null,
     /** null — в источнике не указано. */
     val thicknessMm: Double? = null,
-    val weightG: Int,
+    val weightG: Int = 0,
     val ip: String? = null,
     val frame: String? = null,
     val back: String? = null,
@@ -96,7 +96,7 @@ data class Soc(
     /** 0 — неизвестно. */
     val year: Int = 0,
     /** Индекс класса чипа 0–100: редакторский у встроенных чипов, оценка NanoReview у чипов из обновления каталога. */
-    val classIndex: Int,
+    val classIndex: Int = 0,
     val note: String? = null
 )
 
