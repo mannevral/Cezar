@@ -537,7 +537,7 @@ private fun FactCheckCard(d: Device) {
                 Text("${report.level.label} · ${report.confidence}/100", color = levelColor, fontWeight = FontWeight.SemiBold)
             }
             if (report.recognizedSources.isNotEmpty()) {
-                Text("Распознанные источники: ${report.independentSources.joinToString()}", style = MaterialTheme.typography.bodySmall)
+                Text("Распознанные источники: ${report.recognizedSources.joinToString()}", style = MaterialTheme.typography.bodySmall)
             }
             report.findings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
