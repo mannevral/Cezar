@@ -91,6 +91,16 @@ class NanoReviewDeviceSource {
             ?: int(fallback("AnTuTu(?:\\s*(?:10|11))?[^\\d]{0,30}(\\d{5,8})"), 10000..10000000)
         val single = int(field("Geekbench 6 single-core", "Geekbench single-core"), 100..10000)
         val multi = int(field("Geekbench 6 multi-core", "Geekbench multi-core"), 100..30000)
+        fun reviewScore(label: String): Int? =
+            Regex("(?i)" + Regex.escape(label) + "\\s+(\\d{1,2})(?:\\s|$)")
+                .find(text)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 0..100 }
+        val nrDisplay = reviewScore("Display")
+        val nrCamera = reviewScore("Camera")
+        val nrPerformance = reviewScore("Performance")
+        val nrGaming = reviewScore("Gaming")
+        val nrBattery = reviewScore("Battery")
+        val nrConnectivity = reviewScore("Connectivity")
+        val nrScore = reviewScore("NanoReview Score")
 
         val enriched = device.copy(
             soc = soc ?: device.soc,
@@ -111,6 +121,13 @@ class NanoReviewDeviceSource {
             antutu = antutu ?: device.antutu,
             geekbenchSingle = single ?: device.geekbenchSingle,
             geekbenchMulti = multi ?: device.geekbenchMulti,
+            nrDisplay = nrDisplay ?: device.nrDisplay,
+            nrCamera = nrCamera ?: device.nrCamera,
+            nrPerformance = nrPerformance ?: device.nrPerformance,
+            nrGaming = nrGaming ?: device.nrGaming,
+            nrBattery = nrBattery ?: device.nrBattery,
+            nrConnectivity = nrConnectivity ?: device.nrConnectivity,
+            nrScore = nrScore ?: device.nrScore,
             sources = (device.sources + "NanoReview (онлайн)").distinct(),
             updatedAt = LocalDate.now().toString()
         )
