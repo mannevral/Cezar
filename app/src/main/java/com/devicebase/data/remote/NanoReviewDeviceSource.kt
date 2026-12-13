@@ -101,6 +101,33 @@ class NanoReviewDeviceSource {
         val nrBattery = reviewScore("Battery")
         val nrConnectivity = reviewScore("Connectivity")
         val nrScore = reviewScore("NanoReview Score")
+        val sourceFields = buildMap<String, String> {
+            if (soc != null) put("soc", "nanoreview-online")
+            if (size != null) put("displayInches", "nanoreview-online")
+            if (resolution != null) put("resolution", "nanoreview-online")
+            if (refresh != null) put("refreshHz", "nanoreview-online")
+            if (panel != null) put("panel", "nanoreview-online")
+            if (brightness != null) put("peakNits", "nanoreview-online")
+            if (ram.isNotEmpty()) put("ramGb", "nanoreview-online")
+            if (storage.isNotEmpty()) put("storageGb", "nanoreview-online")
+            if (battery != null) put("batteryMah", "nanoreview-online")
+            if (wired != null) put("wiredW", "nanoreview-online")
+            if (wireless != null) put("wirelessW", "nanoreview-online")
+            if (mainMp != null) put("mainCameraMp", "nanoreview-online")
+            if (weight != null) put("weightG", "nanoreview-online")
+            if (ip != null) put("ip", "nanoreview-online")
+            if (os != null) put("os", "nanoreview-online")
+            if (antutu != null) put("antutu", "nanoreview-online")
+            if (single != null) put("geekbenchSingle", "nanoreview-online")
+            if (multi != null) put("geekbenchMulti", "nanoreview-online")
+            if (nrDisplay != null) put("nrDisplay", "nanoreview-online")
+            if (nrCamera != null) put("nrCamera", "nanoreview-online")
+            if (nrPerformance != null) put("nrPerformance", "nanoreview-online")
+            if (nrGaming != null) put("nrGaming", "nanoreview-online")
+            if (nrBattery != null) put("nrBattery", "nanoreview-online")
+            if (nrConnectivity != null) put("nrConnectivity", "nanoreview-online")
+            if (nrScore != null) put("nrScore", "nanoreview-online")
+        }
 
         val enriched = device.copy(
             soc = soc ?: device.soc,
@@ -128,6 +155,7 @@ class NanoReviewDeviceSource {
             nrBattery = nrBattery ?: device.nrBattery,
             nrConnectivity = nrConnectivity ?: device.nrConnectivity,
             nrScore = nrScore ?: device.nrScore,
+            fieldSources = device.fieldSources + sourceFields,
             sources = (device.sources + "NanoReview (онлайн)").distinct(),
             updatedAt = LocalDate.now().toString()
         )
