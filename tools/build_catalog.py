@@ -31,6 +31,13 @@ from datetime import date
 
 ZIP_URL = "https://github.com/GetTechAPI/TechAPI/archive/HEAD.zip"
 MIN_YEAR = int(os.environ.get("MIN_YEAR", "2005"))
+SUPPORTED_BRAND_SLUGS = {
+    "apple", "samsung", "google", "oneplus", "xiaomi", "redmi", "poco",
+    "nothing", "oppo", "vivo", "realme", "iqoo", "motorola", "sony", "asus",
+    "huawei", "honor", "zte", "nubia", "tecno", "infinix", "meizu",
+    "fairphone", "sharp", "tcl", "lenovo",
+}
+SUPPORTED_BRANDS = SUPPORTED_BRAND_SLUGS
 MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "0"))
 KIMOVIL_MAX = int(os.environ.get("KIMOVIL_MAX", "1500"))
 KIMOVIL_DELAY = float(os.environ.get("KIMOVIL_DELAY", "1.0"))
@@ -487,7 +494,7 @@ def main():
             if not m:
                 continue
             brand_slug, year, file_slug = m.group(1), int(m.group(2)), m.group(3)
-            if year < MIN_YEAR:
+            if year < MIN_YEAR or brand_slug.lower() not in SUPPORTED_BRAND_SLUGS:
                 continue
             total += 1
             try:
@@ -529,6 +536,8 @@ def main():
             if not nano_devices and os.environ.get("NANO_REQUIRED", "1") == "1":
                 raise RuntimeError("NanoReview не вернул ни одного смартфона; сборка остановлена, чтобы не выпустить каталог без основного источника.")
             for nd in nano_devices:
+                if str(nd.get("brand", "")).strip().lower() not in SUPPORTED_BRANDS:
+                    continue
                 cur = by_id.get(nd["id"]) or by_key.get(nkey(nd))
                 if cur is None:
                     devices.append(nd)
@@ -567,9 +576,10 @@ def main():
     if os.path.exists(manual_path):
         with open(manual_path, encoding="utf-8") as f:
             have = {d["id"] for d in devices}
-            extra = [d for d in json.load(f) if d.get("id") not in have]
+            extra = [d for d in json.load(f) if d.get("id") not in have and str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
         devices = extra + devices
         print(f"Ручных дополнений: {len(extra)}")
+    devices = [d for d in devices if str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
     kimovil_prices(devices)
 
     payload = {
