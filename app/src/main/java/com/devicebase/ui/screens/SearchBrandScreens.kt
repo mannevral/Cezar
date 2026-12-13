@@ -44,6 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
+import androidx.paging.PagingData
+import kotlinx.coroutines.flow.flowOf
 import androidx.navigation.NavHostController
 import com.devicebase.domain.usecase.SearchEngine
 import com.devicebase.domain.util.editDistance
@@ -72,7 +74,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     val q = query.trim()
-    val devicePageFlow = remember(q) { vm.pagedSearch(q) }
+    val devicePageFlow = remember(q) { if (q.isEmpty()) flowOf(PagingData.empty<com.devicebase.domain.model.Device>()) else vm.pagedSearch(q) }
     val devResults = devicePageFlow.collectAsLazyPagingItems()
     val chipResults = remember(q, socs) {
         if (q.isEmpty()) emptyList()
