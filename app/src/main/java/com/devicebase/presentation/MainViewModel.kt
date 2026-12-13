@@ -428,11 +428,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun socKey(n: String) = n.lowercase().filter { it.isLetterOrDigit() }
 
+    /** Reject parser artefacts such as table headings ("Beta") before they can influence rankings. */
+    private fun plausibleSocName(name: String): Boolean {
+        val n = name.trim()
+        if (n.length !in 5..100) return false
+        return Regex("(?i)(Snapdragon|Dimensity|Helio|Exynos|Tensor|Kirin|Unisoc|Apple\\s+A\\d|Bionic|A\\d{2}\\s+Bionic|Spreadtrum|T[0-9]{3,4}|SC[0-9]{5})")
+            .containsMatchIn(n)
+    }
+
     /** Чипы из обновления дополняют встроенные: у совпавших обновляется индекс класса, остальные добавляются. */
     private fun mergeSocs(base: List<Soc>, extra: List<Soc>): List<Soc> {
         val byKey = LinkedHashMap<String, Soc>()
-        base.forEach { byKey[socKey(it.name)] = it }
+        base.filter { plausibleSocName(it.name) }.forEach { byKey[socKey(it.name)] = it }
         for (e in extra) {
+            if (!plausibleSocName(e.name)) continue
             val k = socKey(e.name)
             val old = byKey[k]
             byKey[k] = if (old == null) e else old.copy(
