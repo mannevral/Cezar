@@ -81,6 +81,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     private fun cached(d: Device): Cached {
         val hit = cache[d.id]
         if (hit != null && hit.device === d) return hit
+        if (cache.size > 20_000) cache.clear()
         val cats = Category.values()
         val arr = DoubleArray(cats.size) { compute(d, cats[it]) ?: Double.NaN }
         var sum = 0.0
