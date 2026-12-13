@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.map
 enum class ThemeMode(val label: String) { SYSTEM("Системная"), LIGHT("Светлая"), DARK("Тёмная") }
 
 /** Каталог, который собирает GitHub Actions (tools/build_catalog.py) и публикует GitHub Pages. */
-const val DEFAULT_CATALOG_URL = "https://mannevral.github.io/Cezar/catalog.json"
+const val DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/mannevral/Cezar/perf/streaming-100k-catalog/app/src/main/assets/catalog.json"
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.SYSTEM,
