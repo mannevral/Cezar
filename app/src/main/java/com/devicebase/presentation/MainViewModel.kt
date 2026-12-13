@@ -208,7 +208,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         for (e in extra) {
             val k = socKey(e.name)
             val old = byKey[k]
-            byKey[k] = if (old == null) e else old.copy(classIndex = e.classIndex, note = e.note ?: old.note)
+            byKey[k] = if (old == null) e else old.copy(
+                vendor = e.vendor.takeIf { it != "Другой" } ?: old.vendor,
+                nm = e.nm.takeIf { it > 0 } ?: old.nm,
+                cores = e.cores.takeIf { it > 0 } ?: old.cores,
+                cpu = e.cpu.takeIf { it != "Нет данных" && it.isNotBlank() } ?: old.cpu,
+                gpu = e.gpu.takeIf { it != "Нет данных" && it.isNotBlank() } ?: old.gpu,
+                year = e.year.takeIf { it > 0 } ?: old.year,
+                classIndex = e.classIndex.takeIf { it > 0 } ?: old.classIndex,
+                note = e.note?.takeIf { it.isNotBlank() } ?: old.note
+            )
         }
         return byKey.values.toList()
     }
