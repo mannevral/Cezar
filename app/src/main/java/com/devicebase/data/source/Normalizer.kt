@@ -59,10 +59,14 @@ object Normalizer {
 
     fun normalize(d: Device): Device {
         val res = resolution(d.resolution) ?: d.resolution
+        val rawSoc = d.soc.trim().replace(Regex("\\s+"), " ")
+        val validSoc = Regex("(?i)(Snapdragon|Dimensity|Helio|Exynos|Tensor|Kirin|Unisoc|Apple\\s+A\\d|Bionic|A\\d{2}\\s+Bionic)")
+            .containsMatchIn(rawSoc) && !rawSoc.equals("Beta", ignoreCase = true)
         return d.copy(
             brand = brand(d.brand),
             name = d.name.trim().replace(Regex("\\s+"), " "),
-            resolution = res
+            resolution = res,
+            soc = rawSoc.takeIf { validSoc } ?: "Нет данных"
         )
     }
 }
