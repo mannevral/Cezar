@@ -17,7 +17,6 @@ import androidx.paging.Pager
 import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
-import androidx.paging.filter
 import com.devicebase.domain.model.SavedComparison
 import com.devicebase.domain.model.UserData
 import kotlinx.coroutines.flow.Flow
@@ -93,8 +92,10 @@ class DeviceRepository(
             )
         }.flow.map { page ->
             page.map { row ->
-                runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
-            }.filter { it != null }.map { it!! }
+                runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrElse {
+                    Device(id = row.id, brand = row.brand, name = row.name, year = row.year)
+                }
+            }
         }
     }
 
