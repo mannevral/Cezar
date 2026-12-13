@@ -32,8 +32,7 @@ object CatalogIngestor {
         val name = meta.sourceName.ifBlank { defaultName }
         val sourceId = meta.sourceId.ifBlank { name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }.ifBlank { "source" }
         val date = meta.updatedAt.ifBlank { LocalDate.now().toString() }
-        val normalized = incoming.filter { CatalogBrandPolicy.isSupported(it.brand) }.map { d ->
-            val n = Normalizer.normalize(d)
+        val normalized = incoming.map { Normalizer.normalize(it) }.filter { CatalogBrandPolicy.isSupported(it.brand) }.map { n ->
             n.copy(sources = (n.sources + name).distinct(), updatedAt = n.updatedAt ?: date)
         }
         val valid = normalized.filter { Validator.validate(it).isEmpty() }
@@ -65,8 +64,7 @@ object CatalogIngestor {
         val id = payload.sourceId.ifBlank { name.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-') }.ifBlank { "source" }
         val date = payload.updatedAt.ifBlank { LocalDate.now().toString() }
 
-        val normalized = payload.devices.filter { CatalogBrandPolicy.isSupported(it.brand) }.map { raw ->
-            val d = Normalizer.normalize(raw)
+        val normalized = payload.devices.map { Normalizer.normalize(it) }.filter { CatalogBrandPolicy.isSupported(it.brand) }.map { d ->
             d.copy(sources = (d.sources + name).distinct(), updatedAt = d.updatedAt ?: date)
         }
         val reasons = mutableListOf<String>()
