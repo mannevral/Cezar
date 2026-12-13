@@ -118,7 +118,7 @@ class Scoring(private val socs: Map<String, Soc>) {
             // Если чип не найден в справочнике процессоров, оценки производительности нет (не ноль).
             benchPerformance(d)
                 ?: d.nrPerformance?.toDouble()
-                ?: soc(d)?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
+                ?: soc(d)?.takeIf { it.classIndex > 0 }?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
         }
         Category.CAMERA -> {
             if (d.nrCamera != null) {
