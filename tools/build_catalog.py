@@ -431,6 +431,19 @@ def merge_nanoreview_device(base, nano):
     return merged
 
 
+def next_catalog_version(path):
+    """Monotonic Int version so a same-day catalog rebuild is imported by installed apps."""
+    version = int(date.today().strftime("%Y%m%d")) * 100
+    try:
+        if path and os.path.exists(path):
+            with open(path, encoding="utf-8") as previous_file:
+                previous_version = int(json.load(previous_file).get("version") or 0)
+            version = max(version, previous_version + 1)
+    except Exception as e:
+        print(f"Не удалось прочитать версию предыдущего каталога: {e}")
+    return version
+
+
 def previous_history():
     """История цен из прошлого опубликованного каталога (если он есть)."""
     try:
@@ -942,8 +955,9 @@ def main():
     print(f"Объединено SKU-вариантов в общие модели: {collapsed_variants}; осталось моделей: {len(devices)}")
     kimovil_prices(devices)
 
+    app_out = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
     payload = {
-        "version": int(date.today().strftime("%Y%m%d")),
+        "version": next_catalog_version(app_out),
         "sourceId": "nanoreview-techapi",
         "sourceName": "NanoReview + TechAPI (CC-BY-SA 4.0)",
         "sourceKind": "AGGREGATOR",
@@ -958,7 +972,6 @@ def main():
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Записано {OUT} ({os.path.getsize(OUT) // 1024} КБ)")
-    app_out = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
     if app_out and os.path.abspath(app_out) != os.path.abspath(OUT):
         os.makedirs(os.path.dirname(app_out) or ".", exist_ok=True)
         with open(app_out, "w", encoding="utf-8") as f:
