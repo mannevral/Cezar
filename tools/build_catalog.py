@@ -270,7 +270,7 @@ def merge_nanoreview_device(base, nano):
     """NanoReview is authoritative for device specs; TechAPI year-directory remains the release-year anchor."""
     merged = dict(base)
     primary = {
-        "soc", "displayInches", "resolution", "refreshHz", "panel", "peakNits",
+        "year", "soc", "displayInches", "resolution", "refreshHz", "panel", "peakNits",
         "ramGb", "storageGb", "batteryMah", "wiredW", "wirelessW", "cameras",
         "mainCameraMp", "weightG", "heightMm", "widthMm", "thicknessMm", "ip",
         "has5g", "usb", "os", "updateYears", "antutu", "geekbenchSingle",
@@ -279,7 +279,7 @@ def merge_nanoreview_device(base, nano):
     }
     notes = [x for x in (merged.get("notes"), nano.get("notes")) if x]
     for key, value in nano.items():
-        if key in ("id", "brand", "name", "year", "series", "sources", "updatedAt", "status"):
+        if key in ("id", "brand", "name", "series", "sources", "updatedAt", "status"):
             continue
         if value in (None, "", [], "Нет данных", 0):
             continue
@@ -290,8 +290,9 @@ def merge_nanoreview_device(base, nano):
             merged[key] = value
         elif old in (None, "", [], "Нет данных", 0):
             merged[key] = value
-    if not merged.get("year") and nano.get("year"):
-        merged["year"] = nano["year"]
+    # NanoReview's explicitly labelled release year is primary; TechAPI folder year is fallback.
+    if nano.get("year") and 2005 <= int(nano["year"]) <= date.today().year + 1:
+        merged["year"] = int(nano["year"])
     merged["sources"] = list(dict.fromkeys((base.get("sources") or []) + (nano.get("sources") or []) + ["NanoReview"]))
     if notes:
         merged["notes"] = " ".join(dict.fromkeys(notes))
