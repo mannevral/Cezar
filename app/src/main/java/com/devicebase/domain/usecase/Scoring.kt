@@ -156,11 +156,6 @@ class Scoring(private val socs: Map<String, Soc>) {
                 }
             }
         }
-        /* legacy camera formula replaced by source-backed score above */
-        /*
-            if (d.cameras.isEmpty() && d.mainCameraMp == null) {
-                null
-        }
         Category.BATTERY -> d.batteryMah.takeIf { it > 0 }?.let { frac(it.toDouble(), 6000.0) * 100 }
         Category.CHARGING -> weightedScore(buildList {
             d.wiredW?.takeIf { it > 0.0 }?.let { add(frac(it, 100.0) to 75.0) }
