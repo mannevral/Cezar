@@ -67,7 +67,7 @@ class DeviceRepository(
     fun pagedDevices(filter: CatalogFilter, sort: SortOption): kotlinx.coroutines.flow.Flow<PagingData<Device>> {
         val os = when (filter.os) { "Android" -> "Android"; "iOS" -> "iOS"; else -> "" }
         return Pager(
-            config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, enablePlaceholders = false)
+            config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, maxSize = 250, enablePlaceholders = false)
         ) {
             deviceDao.paging(
                 query = filter.query.trim().lowercase(),
