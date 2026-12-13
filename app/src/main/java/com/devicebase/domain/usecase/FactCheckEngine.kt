@@ -10,7 +10,7 @@ enum class FactCheckLevel(val label: String) {
 
 data class FactCheckReport(
     val level: FactCheckLevel,
-    val confidence: Int,
+    val fieldCoverage: Int,
     val recognizedSources: List<String>,
     val findings: List<String>,
     val cameraEvidenceLevel: FactCheckLevel,
@@ -56,38 +56,36 @@ object FactCheckEngine {
             if (device.fieldSources.isEmpty()) add("Нет происхождения отдельных полей — проверить каждую характеристику отдельно нельзя.")
         }
 
-        val confidence = (
-            25 +
-                (groups.size.coerceAtMost(4) * 15) +
-                (if (device.verification == "confirmed") 15 else 0) -
-                (if (device.verification == "conflict") 20 else 0) -
-                (if (device.fieldSources.isEmpty()) 10 else 0)
-            ).coerceIn(10, 90)
-
+        // Coverage is a measurable fact: fraction of tracked fields with explicit provenance.
+        // It is NOT a probability that the data is true.
+        val trackedFields = listOf(
+            "soc", "displayInches", "resolution", "refreshHz", "panel", "peakNits",
+            "ramGb", "storageGb", "batteryMah", "wiredW", "wirelessW", "cameras",
+            "mainCameraMp", "weightG", "ip", "has5g", "usb", "os", "updateYears",
+            "antutu", "geekbenchSingle", "geekbenchMulti", "nrDisplay", "nrCamera",
+            "nrPerformance", "nrGaming", "nrBattery", "nrConnectivity", "nrScore"
+        )
+        val fieldCoverage = (trackedFields.count { it in device.fieldSources } * 100 / trackedFields.size)
         val level = when {
-            confidence >= 70 -> FactCheckLevel.HIGH
-            confidence >= 45 -> FactCheckLevel.MEDIUM
+            device.verification == "conflict" -> FactCheckLevel.LOW
+            device.verification == "confirmed" && groups.size >= 2 -> FactCheckLevel.HIGH
+            groups.size >= 2 && fieldCoverage >= 35 -> FactCheckLevel.MEDIUM
             else -> FactCheckLevel.LOW
         }
 
         val hasCameraScore = device.nrCamera != null
-        val hasIndependentCameraTest = rawSources.any { source ->
-            listOf("dxomark", "notebookcheck", "phonearena", "measured").any { source.contains(it, true) }
-        }
         val cameraLevel = when {
             !hasCameraScore -> FactCheckLevel.LOW
-            hasIndependentCameraTest -> FactCheckLevel.MEDIUM
             else -> FactCheckLevel.LOW
         }
         val cameraNote = when {
             !hasCameraScore -> "Нет сторонней оценки качества камеры. По одним мегапикселям качество снимков не подтверждается."
-            hasIndependentCameraTest -> "Есть сторонний балл NanoReview и упоминание независимого тестового источника. Нужна проверка совпадения именно модели и методики."
             else -> "Оценка NanoReview пока не подтверждена независимым лабораторным тестом. Она показывается как оценка источника, но не считается доказанным качеством камеры."
         }
 
         return FactCheckReport(
             level = level,
-            confidence = confidence,
+            fieldCoverage = fieldCoverage,
             recognizedSources = groups,
             findings = findings,
             cameraEvidenceLevel = cameraLevel,
