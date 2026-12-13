@@ -120,7 +120,7 @@ class NanoReviewDeviceSource {
             ram.isNotEmpty(), storage.isNotEmpty(), mainMp != null, weight != null,
             ip != null, os != null, antutu != null, single != null, multi != null
         ).count { it }
-        enriched.takeIf { added >= 2 && it != device }
+        enriched.takeIf { added >= 1 && it != device }
     }
 
     private fun slugFor(device: Device): String {
