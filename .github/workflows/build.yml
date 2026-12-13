@@ -2,12 +2,15 @@ name: Build APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, fix/catalog-quality-ratings ]
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,14 +30,20 @@ jobs:
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest --stacktrace
 
-      - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+      - name: Build debug and optimized release APKs
+        run: ./gradlew assembleDebug assembleRelease --stacktrace
 
-      - name: Upload APK
+      - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: DeviceBase-debug-apk
+          name: CezarDevices-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      - name: Upload stable release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CezarDevices-stable-release-apk
+          path: app/build/outputs/apk/release/*.apk
 
       - name: Upload test report
         if: always()
