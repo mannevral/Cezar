@@ -5,6 +5,8 @@ import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
 import androidx.room.Insert
+import androidx.room.Index
+import androidx.room.Embedded
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
@@ -23,24 +25,24 @@ data class DeviceEntity(
     val name: String,
     val year: Int,
     val json: String,
-    val launchPriceUsd: Int?,
-    val displayInches: Double,
-    val refreshHz: Int?,
-    val maxRam: Int,
-    val maxStorage: Int,
-    val batteryMah: Int,
-    val wiredW: Double?,
-    val wirelessW: Double?,
-    val ip: String?,
-    val has5g: Boolean?,
-    val os: String,
-    val frame: String?,
-    val resolution: String,
-    val antutu: Int?,
-    val nrScore: Int?,
-    val nrPerformance: Int?,
-    val nrCamera: Int?,
-    val mainCameraMp: Int?
+    val launchPriceUsd: Int? = null,
+    val displayInches: Double = 0.0,
+    val refreshHz: Int? = null,
+    val maxRam: Int = 0,
+    val maxStorage: Int = 0,
+    val batteryMah: Int = 0,
+    val wiredW: Double? = null,
+    val wirelessW: Double? = null,
+    val ip: String? = null,
+    val has5g: Boolean? = null,
+    val os: String = "Нет данных",
+    val frame: String? = null,
+    val resolution: String = "Нет данных",
+    val antutu: Int? = null,
+    val nrScore: Int? = null,
+    val nrPerformance: Int? = null,
+    val nrCamera: Int? = null,
+    val mainCameraMp: Int? = null
 )
 
 @Entity(tableName = "user_data")
@@ -59,6 +61,29 @@ data class SavedComparisonEntity(
     val name: String,
     val deviceIds: String,
     val createdAt: Long
+)
+
+@Entity(
+    tableName = "device_ratings",
+    primaryKeys = ["kind", "deviceId"],
+    indices = [Index(value = ["kind", "value"])]
+)
+data class DeviceRatingEntity(
+    val kind: String,
+    val deviceId: String,
+    val value: Double
+)
+
+@Entity(tableName = "rating_cache_state")
+data class RatingCacheStateEntity(
+    @PrimaryKey val kind: String,
+    val deviceCount: Int,
+    val scoringKey: Int
+)
+
+data class DeviceRatingRow(
+    @Embedded val device: DeviceEntity,
+    val ratingValue: Double
 )
 
 @Dao
@@ -118,6 +143,42 @@ interface DeviceDao {
     @Query("SELECT COALESCE(MAX(year), 0) FROM devices")
     suspend fun maxYear(): Int
 
+    @Query("SELECT * FROM devices ORDER BY id LIMIT :limit OFFSET :offset")
+    suspend fun pageAll(offset: Int, limit: Int): List<DeviceEntity>
+
+    @Query("SELECT * FROM rating_cache_state WHERE kind = :kind LIMIT 1")
+    suspend fun ratingCacheState(kind: String): RatingCacheStateEntity?
+
+    @Query("DELETE FROM device_ratings")
+    suspend fun clearRatings()
+
+    @Query("DELETE FROM rating_cache_state")
+    suspend fun clearRatingStates()
+
+    @Upsert
+    suspend fun upsertRatings(items: List<DeviceRatingEntity>)
+
+    @Upsert
+    suspend fun setRatingCacheState(state: RatingCacheStateEntity)
+
+    @Query("""
+        SELECT devices.*, device_ratings.value AS ratingValue
+        FROM devices INNER JOIN device_ratings ON devices.id = device_ratings.deviceId
+        WHERE device_ratings.kind = :kind
+          AND (:brandsCsv = '' OR instr(',' || :brandsCsv || ',', ',' || devices.brand || ',') > 0)
+          AND (:yearFrom IS NULL OR devices.year >= :yearFrom)
+          AND (:minPrice IS NULL OR (devices.launchPriceUsd IS NOT NULL AND devices.launchPriceUsd >= :minPrice))
+          AND (:maxPrice IS NULL OR (devices.launchPriceUsd IS NOT NULL AND devices.launchPriceUsd <= :maxPrice))
+        ORDER BY
+          CASE WHEN :ascending = 1 THEN device_ratings.value END ASC,
+          CASE WHEN :ascending = 0 THEN device_ratings.value END DESC,
+          devices.year DESC, devices.brand COLLATE NOCASE ASC, devices.name COLLATE NOCASE ASC
+    """)
+    fun ratingPaging(
+        kind: String, ascending: Boolean, brandsCsv: String,
+        yearFrom: Int?, minPrice: Int?, maxPrice: Int?
+    ): PagingSource<Int, DeviceRatingRow>
+
     @Upsert
     suspend fun upsertAll(items: List<DeviceEntity>)
 }
@@ -156,8 +217,8 @@ interface ComparisonDao {
 }
 
 @Database(
-    entities = [DeviceEntity::class, UserDataEntity::class, SavedComparisonEntity::class],
-    version = 2,
+    entities = [DeviceEntity::class, UserDataEntity::class, SavedComparisonEntity::class, DeviceRatingEntity::class, RatingCacheStateEntity::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -191,6 +252,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS device_ratings (kind TEXT NOT NULL, deviceId TEXT NOT NULL, value REAL NOT NULL, PRIMARY KEY(kind, deviceId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_device_ratings_kind_value ON device_ratings(kind, value)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS rating_cache_state (kind TEXT NOT NULL PRIMARY KEY, deviceCount INTEGER NOT NULL, scoringKey INTEGER NOT NULL)")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -199,7 +268,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "devicebase.db"
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
     }
 }
