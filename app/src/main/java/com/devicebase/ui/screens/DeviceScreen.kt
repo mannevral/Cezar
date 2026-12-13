@@ -102,9 +102,10 @@ fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
 @Composable
 fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     val deviceFlow = remember(id) { vm.observeDevice(id) }
-    val d by deviceFlow.collectAsStateWithLifecycle(initialValue = null)
-    val generationsFlow = remember(d?.brand, d?.series) {
-        if (d == null) flowOf(emptyList<Device>()) else vm.devicesBySeries(d.brand, d.series)
+    val observedDevice by deviceFlow.collectAsStateWithLifecycle(initialValue = null)
+    val generationsFlow = remember(observedDevice?.brand, observedDevice?.series) {
+        val current = observedDevice
+        if (current == null) flowOf(emptyList<Device>()) else vm.devicesBySeries(current.brand, current.series)
     }
     val generations by generationsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scoring by vm.scoring.collectAsStateWithLifecycle()
@@ -113,15 +114,16 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     val context = LocalContext.current
     val pad = LocalPad.current
     val animate = LocalAnimations.current
-    LaunchedEffect(id, d != null) { if (d != null) vm.markViewed(id) }
+    LaunchedEffect(id, observedDevice != null) { if (observedDevice != null) vm.markViewed(id) }
 
-    if (d == null) {
+    if (observedDevice == null) {
         Column(Modifier.fillMaxSize()) {
             BackTopBar("Устройство", nav)
             EmptyState("Устройство не найдено", "Возможно, оно было удалено из каталога.")
         }
         return
     }
+    val d = observedDevice!!
 
     val ctx = SpecContext(scoring, if (settings.imperial) UnitSystem.IMPERIAL else UnitSystem.METRIC)
     val u = user[id]
