@@ -79,7 +79,7 @@ object CatalogMerger {
     }
 
     private fun isFieldScopedSource(sourceId: String): Boolean =
-        sourceId == "nanoreview-online" || sourceId == "gsmarena-online" || sourceId == "kimovil-online"
+        sourceId == "nanoreview-online" || sourceId == "gsmarena-online" || sourceId == "kimovil-online" || sourceId == "phonearena-measured"
 
     private fun fieldSourcePriority(sourceId: String?): Int = when {
         sourceId == null || sourceId == "local" -> SourceKind.LOCAL.priority
