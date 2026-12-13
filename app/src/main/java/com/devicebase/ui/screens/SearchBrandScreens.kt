@@ -43,6 +43,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.navigation.NavHostController
 import com.devicebase.domain.usecase.SearchEngine
 import com.devicebase.domain.util.editDistance
@@ -61,8 +62,8 @@ private val suggestions = listOf("Snapdragon 8 Elite", "120 Гц", "iPhone", "50
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val socs by vm.socs.collectAsStateWithLifecycle()
+    val allBrands by vm.catalogBrands.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val saved by vm.savedComparisons.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
@@ -71,11 +72,8 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
     LaunchedEffect(Unit) { focus.requestFocus() }
 
     val q = query.trim()
-    val devResults = remember(q, devices) {
-        if (q.isEmpty()) emptyList()
-        else devices.map { it to SearchEngine.score(it, q) }.filter { it.second > 0 }
-            .sortedByDescending { it.second }.map { it.first }.take(30)
-    }
+    val devicePageFlow = remember(q) { vm.pagedSearch(q) }
+    val devResults = devicePageFlow.collectAsLazyPagingItems()
     val chipResults = remember(q, socs) {
         if (q.isEmpty()) emptyList()
         else {
@@ -86,11 +84,11 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             }
         }
     }
-    val brandResults = remember(q, devices) {
+    val brandResults = remember(q, allBrands) {
         if (q.isEmpty()) emptyList()
         else {
             val n = SearchEngine.normalize(q)
-            devices.map { it.brand }.distinct().filter {
+            allBrands.filter {
                 val b = SearchEngine.normalize(it)
                 b.contains(n) || (n.length >= 4 && editDistance(b, n) <= 2)
             }
@@ -144,21 +142,29 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
                     }
                 }
             }
-        } else if (devResults.isEmpty() && chipResults.isEmpty() && brandResults.isEmpty() && compareResults.isEmpty()) {
+        } else if (devResults.itemCount == 0 && chipResults.isEmpty() && brandResults.isEmpty() && compareResults.isEmpty() && devResults.loadState.refresh !is androidx.paging.LoadState.Loading) {
             EmptyState("Ничего не найдено", "Проверьте написание или попробуйте другое слово.", icon = Icons.Filled.Search)
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
                 if (devResults.isNotEmpty()) {
                     item { SectionTitle("Смартфоны (${devResults.size})") }
-                    items(devResults, key = { "d" + it.id }) { d ->
-                        ListItem(
-                            headlineContent = { Text(d.fullName) },
-                            supportingContent = { Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.soc}") },
-                            modifier = Modifier.clickable {
-                                vm.recordSearch(q)
-                                nav.openDevice(d.id)
-                            }
-                        )
+                    items(
+                        count = devResults.itemCount,
+                        key = { index -> devResults.peek(index)?.id ?: "search-device-$index" }
+                    ) { index ->
+                        devResults[index]?.let { d ->
+                            ListItem(
+                                headlineContent = { Text(d.fullName) },
+                                supportingContent = { Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.soc}") },
+                                modifier = Modifier.clickable {
+                                    vm.recordSearch(q)
+                                    nav.openDevice(d.id)
+                                }
+                            )
+                        }
+                    }
+                    if (devResults.loadState.append is androidx.paging.LoadState.Loading) {
+                        item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
                     }
                 }
                 if (chipResults.isNotEmpty()) {
@@ -207,19 +213,19 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
 
 @Composable
 fun BrandsScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
-    val brands = remember(devices) { devices.groupBy { it.brand }.toList().sortedByDescending { it.second.size } }
+    val brands by vm.homeBrands.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Производители", nav)
         if (brands.isEmpty()) {
             EmptyState("Каталог пуст", "Пока нет устройств. Загрузите каталог в настройках.")
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                items(brands, key = { it.first }) { (brand, list) ->
+                items(brands, key = { it.brand }) { row ->
+                    val brand = row.brand
                     ListItem(
                         headlineContent = { Text(brand, fontWeight = FontWeight.SemiBold) },
                         supportingContent = {
-                            Text("${BrandInfos[brand]?.country ?: "Страна: нет данных"} · устройств: ${list.size}")
+                            Text("${BrandInfos[brand]?.country ?: "Страна: нет данных"} · устройств: ${row.count}")
                         },
                         modifier = Modifier.clickable { nav.openBrand(brand) }
                     )
@@ -239,15 +245,20 @@ fun BrandsScreen(vm: MainViewModel, nav: NavHostController) {
 
 @Composable
 fun BrandScreen(vm: MainViewModel, nav: NavHostController, brand: String) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pad = LocalPad.current
-    val all = remember(devices, brand) { devices.filter { it.brand == brand }.sortedByDescending { it.year } }
     var series by rememberSaveable { mutableStateOf<String?>(null) }
     var year by rememberSaveable { mutableStateOf<Int?>(null) }
-    val shown = all.filter { (series == null || it.series == series) && (year == null || it.year == year) }
+    val seriesFlow = remember(brand) { vm.brandSeries(brand) }
+    val seriesOptions by seriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val yearsFlow = remember(brand) { vm.brandYears(brand) }
+    val yearOptions by yearsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val countFlow = remember(brand) { vm.brandDeviceCount(brand) }
+    val deviceCount by countFlow.collectAsStateWithLifecycle(initialValue = 0)
+    val pageFlow = remember(brand, series, year) { vm.pagedBrand(brand, series, year) }
+    val shown = pageFlow.collectAsLazyPagingItems()
     val info = BrandInfos[brand]
 
     Column(Modifier.fillMaxSize()) {
@@ -266,18 +277,18 @@ fun BrandScreen(vm: MainViewModel, nav: NavHostController, brand: String) {
                         Spacer(Modifier.height(10.dp))
                         Text("Страна: ${info?.country ?: "Нет данных"}")
                         Text("Сайт: ${info?.website ?: "Нет данных"}")
-                        Text("Устройств в базе: ${all.size}")
+                        Text("Устройств в базе: $deviceCount")
                     }
                 }
             }
-            if (all.isEmpty()) {
+            if (deviceCount == 0) {
                 item { EmptyState("Нет устройств", "Для этого бренда в базе пока нет моделей.") }
             } else {
                 item {
                   Column(Modifier.padding(horizontal = pad)) {
                     ChoiceRow(
                         "Серия",
-                        listOf<Pair<String, String?>>("Все" to null) + all.map { it.series }.distinct().map { it to it },
+                        listOf<Pair<String, String?>>("Все" to null) + seriesOptions.map { it to it },
                         series
                     ) { series = it }
                   }
@@ -286,15 +297,21 @@ fun BrandScreen(vm: MainViewModel, nav: NavHostController, brand: String) {
                   Column(Modifier.padding(horizontal = pad)) {
                     ChoiceRow(
                         "Год",
-                        listOf<Pair<String, Int?>>("Все" to null) + all.map { it.year }.filter { it > 0 }.distinct().sortedDescending().map { it.toString() to it },
+                        listOf<Pair<String, Int?>>("Все" to null) + yearOptions.map { it.toString() to it },
                         year
                     ) { year = it }
                   }
                 }
-                if (shown.isEmpty()) {
+                if (shown.itemCount == 0 && shown.loadState.refresh !is androidx.paging.LoadState.Loading) {
                     item { EmptyState("Ничего нет", "По выбранной серии и году устройств не найдено.") }
                 }
-                items(shown, key = { it.id }) { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) }
+                items(
+                    count = shown.itemCount,
+                    key = { index -> shown.peek(index)?.id ?: "brand-device-$index" }
+                ) { index -> shown[index]?.let { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) } }
+                if (shown.loadState.append is androidx.paging.LoadState.Loading) {
+                    item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
             }
         }
     }
