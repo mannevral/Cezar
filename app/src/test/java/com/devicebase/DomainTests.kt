@@ -248,7 +248,7 @@ class FactCheckEngineTest {
         )
         val report = FactCheckEngine.analyze(device)
         assertEquals(FactCheckLevel.LOW, report.cameraEvidenceLevel)
-        assertTrue(report.cameraNote.contains("не подтверждена"))
+        assertTrue(report.cameraNote.contains("не найден"))
         assertEquals(98, device.nrCamera)
     }
 
