@@ -110,7 +110,7 @@ fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
                         )
                         ValueBar(c.classIndex / 100f, Modifier.padding(top = 4.dp))
                     }
-                    Text("  ${c.classIndex}", fontWeight = FontWeight.Bold)
+                    Text(if (c.classIndex > 0) "  ${c.classIndex}" else "  —", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -135,7 +135,7 @@ private fun ChipCompareTable(chips: List<Soc>) {
                 "Ядер" to { c: Soc -> if (c.cores > 0) c.cores.toString() else "Нет данных" },
                 "CPU" to { c: Soc -> c.cpu },
                 "GPU" to { c: Soc -> c.gpu },
-                "Индекс класса" to { c: Soc -> c.classIndex.toString() }
+                "Индекс класса" to { c: Soc -> c.classIndex.takeIf { it > 0 }?.toString() ?: "Нет данных" }
             )
             Row {
                 Spacer(Modifier.width(96.dp))
