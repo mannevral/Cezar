@@ -101,6 +101,12 @@ interface DeviceDao {
     @Query("SELECT COUNT(*) FROM devices")
     suspend fun count(): Int
 
+    @Query("SELECT id FROM devices WHERE json LIKE '%TechAPI%' OR json LIKE '%NanoReview%'")
+    suspend fun catalogDeviceIds(): List<String>
+
+    @Query("DELETE FROM devices WHERE id IN (:ids)")
+    suspend fun deleteDevices(ids: List<String>): Int
+
     @Query("""
         DELETE FROM devices
         WHERE lower(brand) NOT IN (
