@@ -1,6 +1,7 @@
 package com.devicebase.data.remote
 
 import com.devicebase.domain.model.Device
+import com.devicebase.domain.model.Soc
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jsoup.Jsoup
@@ -13,8 +14,10 @@ import java.util.Locale
  * Independent fallback source. Resolves the exact GSMArena device page by name,
  * then reads labelled rows from its specification table. No guessed values.
  */
+data class GsmArenaDeviceData(val device: Device, val soc: Soc?)
+
 class GsmArenaDeviceSource {
-    suspend fun fetch(device: Device): Device? = withContext(Dispatchers.IO) {
+    suspend fun fetch(device: Device): GsmArenaDeviceData? = withContext(Dispatchers.IO) {
         val query = URLEncoder.encode(device.fullName, StandardCharsets.UTF_8.name())
         val search = runCatching {
             Jsoup.connect("https://www.gsmarena.com/results.php3?sQuickSearch=yes&sName=$query")
@@ -65,10 +68,13 @@ class GsmArenaDeviceSource {
             val nums = Regex("\\d+(?:\\.\\d+)?").findAll(raw.orEmpty()).mapNotNull { it.value.toDoubleOrNull() }.toList()
             return Triple(nums.getOrNull(0)?.takeIf { it in 70.0..250.0 }, nums.getOrNull(1)?.takeIf { it in 30.0..150.0 }, nums.getOrNull(2)?.takeIf { it in 1.0..25.0 })
         }
-        val chipset = field("Chipset")?.substringBefore(" (")?.trim()
+        val chipsetFull = field("Chipset")?.trim()
+        val chipset = chipsetFull?.substringBefore(" (")?.trim()
             ?.takeIf { Regex("(?i)(Snapdragon|Dimensity|Helio|Exynos|Tensor|Kirin|Unisoc|Apple|Bionic|XRING)").containsMatchIn(it) }
-        val displayType = field("Type")?.takeIf { Regex("(?i)(AMOLED|OLED|IPS|LCD|LTPO|TFT)").containsMatchIn(it) }
+        val displayType = field("Type")?.takeIf { Regex("(?i)(AMOLED|OLED|IPS|LCD|LTPO|TFT|Retina)").containsMatchIn(it) }
         val size = decimal(field("Size"), 3.0, 11.5)
+        val displayLine = rows.entries.firstOrNull { it.key == "display display" || it.key == "display type" }?.value.orEmpty()
+        val peakNits = Regex("(?i)(\\d{3,4})\\s*nits?").find(displayLine)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 100..10000 }
         val resolution = field("Resolution")?.let {
             Regex("(\\d{3,4})\\s*[x×]\\s*(\\d{3,4})").find(it)?.let { m ->
                 "${maxOf(m.groupValues[1].toInt(), m.groupValues[2].toInt())}x${minOf(m.groupValues[1].toInt(), m.groupValues[2].toInt())}"
@@ -79,11 +85,20 @@ class GsmArenaDeviceSource {
         val weight = int(field("Weight"), 70..800)
         val dims = dimensions()
         val internal = field("Internal").orEmpty()
-        val ram = Regex("(?i)(\\d{1,2})\\s*GB\\s*RAM").findAll(internal).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 1..64 }.distinct().sorted().toList()
-        val storageText = internal.replace(Regex("(?i)\\d{1,2}\\s*GB\\s*RAM"), "")
-        val storage = Regex("(?i)(\\d{2,4})\\s*GB").findAll(storageText).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 16..4096 }.distinct().sorted().toList()
-        val mainCamera = field("Single", "Dual", "Triple", "Quad")?.let { int(it, 2..300) }
-            ?: rows.entries.firstOrNull { it.key.contains("main camera") }?.value?.let { int(it, 2..300) }
+        // GSMArena publishes RAM and internal storage in separate rows. Reading RAM
+        // from the "Internal" row silently returned an empty list on most phones.
+        val ramText = field("RAM").orEmpty()
+        val ram = Regex("(?i)(\\d{1,2})\\s*GB").findAll(ramText).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 1..64 }.distinct().sorted().toList()
+        val storage = Regex("(?i)(\\d{2,4})\\s*GB").findAll(internal).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 16..4096 }.distinct().sorted().toList()
+        val mainCameraText = rows.entries.firstOrNull { it.key.startsWith("main camera single") || it.key.startsWith("main camera dual") || it.key.startsWith("main camera triple") || it.key.startsWith("main camera quad") }?.value
+        val mainCamera = mainCameraText?.let { int(it, 2..300) }
+            ?: rows.entries.firstOrNull { it.key.startsWith("main camera") }?.value?.let { int(it, 2..300) }
+        val cameraModules = rows.entries.filter { (key, _) ->
+            (key.startsWith("main camera ") || key.startsWith("selfie camera ")) &&
+                (key.endsWith(" single") || key.endsWith(" dual") || key.endsWith(" triple") || key.endsWith("quad"))
+        }.map { (key, value) ->
+            (if (key.startsWith("main camera")) "Основная" else "Фронтальная") + ": " + value
+        }.distinct()
         val os = field("OS")?.takeIf { Regex("(?i)(Android|iOS)").containsMatchIn(it) }
         val ip = rows.entries.firstOrNull { it.key.contains("protection") || it.key.contains("water") }?.value
             ?.let { Regex("(?i)IP\\d{2}(?:/IP\\d{2})?").find(it)?.value }
@@ -91,8 +106,36 @@ class GsmArenaDeviceSource {
         val usb = field("USB")?.takeIf { it.contains("USB", true) }
         val gpu = field("GPU")
         val cpu = field("CPU")
+        val announced = field("Announced") ?: field("Status")
+        val year = announced?.let { Regex("(20\\d{2})").find(it)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 2005..2035 }
+        val build = field("Build").orEmpty()
+        val frame = Regex("(?i)(aluminum|aluminium|titanium|stainless steel|plastic)").find(build)?.value
+        val back = build.split(",").lastOrNull()?.trim()?.takeIf { it.isNotBlank() }
+        val chargingText = rows.entries.firstOrNull { it.key.startsWith("battery charging") }?.value.orEmpty()
+        val wiredW = Regex("(?i)(\\d{1,3})\\s*W").find(chargingText)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 1.0..300.0 }
         val antutu = rows.entries.firstOrNull { it.key.contains("performance") }?.value
-        val added = listOf(chipset, displayType, size, resolution, hz, battery, weight, ram.takeIf { it.isNotEmpty() }, storage.takeIf { it.isNotEmpty() }, mainCamera, os, ip, fiveG, usb, gpu, cpu).count { it != null }
+        val nm = chipsetFull?.let { Regex("(?i)(\\d{1,2})\\s*nm").find(it)?.groupValues?.get(1)?.toIntOrNull() }?.takeIf { it in 1..10 }
+        val cores = cpu?.let { Regex("(?i)(dual|quad|hexa|octa|deca)-core").find(it)?.groupValues?.get(1)?.lowercase() }?.let {
+            when (it) { "dual" -> 2; "quad" -> 4; "hexa" -> 6; "octa" -> 8; "deca" -> 10; else -> 0 }
+        } ?: 0
+        val vendor = when {
+            chipset.orEmpty().contains("Apple", true) -> "Apple"
+            chipset.orEmpty().contains("Snapdragon", true) -> "Qualcomm"
+            chipset.orEmpty().contains("Dimensity", true) || chipset.orEmpty().contains("Helio", true) -> "MediaTek"
+            chipset.orEmpty().contains("Exynos", true) -> "Samsung"
+            chipset.orEmpty().contains("Tensor", true) -> "Google"
+            chipset.orEmpty().contains("Kirin", true) -> "HiSilicon"
+            chipset.orEmpty().contains("Unisoc", true) -> "Unisoc"
+            else -> "Другой"
+        }
+        val socDetails = chipset?.let {
+            Soc(name = it, vendor = vendor, nm = nm ?: 0, cores = cores,
+                cpu = cpu?.takeIf(String::isNotBlank) ?: "Нет данных",
+                gpu = gpu?.takeIf(String::isNotBlank) ?: "Нет данных",
+                year = year ?: 0, classIndex = 0,
+                note = "Характеристики CPU/GPU из GSMArena; класс производительности не оценивался.")
+        }
+        val added = listOf(chipset, displayType, size, resolution, hz, battery, weight, ram.takeIf { it.isNotEmpty() }, storage.takeIf { it.isNotEmpty() }, mainCamera, os, ip, fiveG, usb, gpu, cpu, peakNits, year, frame, wiredW).count { it != null }
         if (added == 0) return@withContext null
 
         val enriched = device.copy(
@@ -101,7 +144,9 @@ class GsmArenaDeviceSource {
             resolution = resolution ?: device.resolution,
             panel = displayType ?: device.panel,
             refreshHz = hz ?: device.refreshHz,
+            peakNits = peakNits ?: device.peakNits,
             batteryMah = battery ?: device.batteryMah,
+            wiredW = wiredW ?: device.wiredW,
             weightG = weight ?: device.weightG,
             heightMm = dims.first ?: device.heightMm,
             widthMm = dims.second ?: device.widthMm,
@@ -109,15 +154,20 @@ class GsmArenaDeviceSource {
             ramGb = (device.ramGb + ram).distinct().sorted(),
             storageGb = (device.storageGb + storage).distinct().sorted(),
             mainCameraMp = mainCamera ?: device.mainCameraMp,
+            cameras = (device.cameras + cameraModules).distinct(),
             os = os ?: device.os,
             ip = ip ?: device.ip,
+            year = year ?: device.year,
+            frame = frame ?: device.frame,
+            back = back ?: device.back,
             has5g = fiveG ?: device.has5g,
             usb = usb ?: device.usb,
             benchmarks = if (antutu != null) device.benchmarks + ("GSMArena performance" to antutu) else device.benchmarks,
             sources = (device.sources + "GSMArena (онлайн)").distinct(),
             updatedAt = LocalDate.now().toString()
         )
-        enriched.takeIf { it != device }
+        if (enriched == device) return@withContext null
+        GsmArenaDeviceData(enriched, socDetails)
     }
 
     private fun identityMatches(device: Device, title: String): Boolean {
