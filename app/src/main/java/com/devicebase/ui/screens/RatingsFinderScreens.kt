@@ -184,6 +184,14 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                 )
             }
         } else {
+            if (ranked.itemCount == 0 && ranked.loadState.refresh is androidx.paging.LoadState.Loading) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                        Text("Подготавливаем рейтинг из каталога…", Modifier.padding(top = 12.dp))
+                    }
+                }
+            }
             items(
                 count = ranked.itemCount,
                 key = { index -> ranked.peek(index)?.device?.id ?: "rating-placeholder-$index" }
