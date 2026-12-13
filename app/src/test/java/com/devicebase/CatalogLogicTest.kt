@@ -3,6 +3,7 @@ package com.devicebase
 import com.devicebase.domain.model.CatalogFilter
 import com.devicebase.domain.model.SortOption
 import com.devicebase.domain.usecase.CatalogLogic
+import com.devicebase.data.source.CatalogBrandPolicy
 import com.devicebase.domain.usecase.SearchEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -19,6 +20,19 @@ class CatalogLogicTest {
 
     private fun ids(f: CatalogFilter, s: SortOption = SortOption.NAME) =
         CatalogLogic.apply(devices, f, s, testScoring, testSocs).map { it.id }
+
+    @Test
+    fun catalogueKeepsRecognizedCurrentAndEnthusiastBrandsOnly() {
+        assertTrue(CatalogBrandPolicy.isSupported("Apple"))
+        assertTrue(CatalogBrandPolicy.isSupported("iQOO"))
+        assertTrue(CatalogBrandPolicy.isSupported("Fairphone"))
+        assertTrue(CatalogBrandPolicy.isSupported("TECNO"))
+        assertTrue(!CatalogBrandPolicy.isSupported("Nokia"))
+        assertTrue(!CatalogBrandPolicy.isSupported("Alcatel"))
+        assertTrue(!CatalogBrandPolicy.isSupported("Energizer"))
+        assertTrue(!CatalogBrandPolicy.isSupported("BLU"))
+        assertEquals(2020, CatalogBrandPolicy.MIN_COMPACT_RANKING_YEAR)
+    }
 
     @Test
     fun filtersWorkTogether() {
