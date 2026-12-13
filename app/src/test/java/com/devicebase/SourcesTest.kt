@@ -67,6 +67,15 @@ class ValidatorTest {
     }
 
     @Test
+    fun missingIndividualSpecificationsDoNotRejectARealPhone() {
+        val sparse = testDevice("sparse").copy(
+            year = 0, displayInches = 0.0, resolution = "Нет данных",
+            batteryMah = 0, weightG = 0, has5g = null
+        )
+        assertTrue(Validator.validate(sparse, currentYear = 2026).isEmpty())
+    }
+
+    @Test
     fun unrecognisedResolutionIsRejected() {
         val bad = testDevice("r").copy(resolution = "Full HD")
         assertTrue(Validator.validate(bad, currentYear = 2026).any { it.contains("разрешение") })
