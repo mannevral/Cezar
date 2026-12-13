@@ -159,3 +159,16 @@ fun BrandPicker(label: String, options: List<String>, selected: Set<String>, onC
         }
     }
 }
+
+
+/**
+ * Считает тяжёлое значение (сортировки по тысячам устройств) в фоновом потоке, чтобы интерфейс не подвисал.
+ * Пока считается, показывается initial; при смене любого из keys расчёт запускается заново.
+ */
+@androidx.compose.runtime.Composable
+fun <T> rememberAsync(initial: T, vararg keys: Any?, calc: () -> T): T {
+    val state = androidx.compose.runtime.produceState(initial, *keys) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { calc() }
+    }
+    return state.value
+}

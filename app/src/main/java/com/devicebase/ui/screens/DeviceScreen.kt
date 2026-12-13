@@ -255,6 +255,8 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                 }
             }
 
+            if (d.verification != null) item { VerifyCard(d) }
+            if (d.nrScore != null || d.nrCamera != null) item { NanoScoresCard(d) }
             if (d.antutu != null || d.geekbenchSingle != null) item { BenchmarkCard(d) }
             if (d.priceEur != null) item { PriceCard(d) }
             item { SourcesCard(d) }
@@ -416,7 +418,7 @@ private fun BenchmarkCard(d: Device) {
             d.geekbenchSingle?.let { Text("Geekbench 6, одно ядро: $it", style = MaterialTheme.typography.bodyLarge) }
             d.geekbenchMulti?.let { Text("Geekbench 6, все ядра: $it", style = MaterialTheme.typography.bodyLarge) }
             Text(
-                "Данные NanoReview. Это результаты чужих тестов, а не измерения приложения.",
+                "Данные NanoReview: результаты телефона или, если их нет, его чипа. Это чужие тесты, а не измерения приложения.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -491,6 +493,54 @@ private fun SourcesCard(d: Device) {
                     Text("$src: ${names.joinToString()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
+        }
+    }
+}
+
+
+@Composable
+private fun VerifyCard(d: Device) {
+    val pad = LocalPad.current
+    val ok = d.verification == "confirmed"
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (ok) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.errorContainer
+        )
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                if (ok) "✓ Данные сверены по двум источникам" else "⚠ Источники расходятся",
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold
+            )
+            d.verifyNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun NanoScoresCard(d: Device) {
+    val pad = LocalPad.current
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Оценки NanoReview", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            listOf(
+                "Общая" to d.nrScore, "Дисплей" to d.nrDisplay, "Камера" to d.nrCamera,
+                "Производительность" to d.nrPerformance, "Игры" to d.nrGaming,
+                "Батарея" to d.nrBattery, "Связь" to d.nrConnectivity
+            ).forEach { (label, v) ->
+                if (v != null) Text("$label: $v из 100", style = MaterialTheme.typography.bodyLarge)
+            }
+            Text(
+                "Это оценки стороннего сайта. Наши баллы считаются отдельно и могут отличаться.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

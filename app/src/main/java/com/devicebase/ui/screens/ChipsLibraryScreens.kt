@@ -105,7 +105,7 @@ fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
                     Column(Modifier.weight(1f)) {
                         Text(c.name, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "${c.vendor} · ${c.nm} нм · ${c.cores} ядер · смартфонов в базе: $count",
+                            "${c.vendor}${if (c.nm > 0) " · ${c.nm} нм" else ""}${if (c.cores > 0) " · ${c.cores} ядер" else ""} · смартфонов в базе: $count",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         ValueBar(c.classIndex / 100f, Modifier.padding(top = 4.dp))
@@ -130,9 +130,9 @@ private fun ChipCompareTable(chips: List<Soc>) {
             Spacer(Modifier.height(8.dp))
             val rows = listOf<Pair<String, (Soc) -> String>>(
                 "Производитель" to { c: Soc -> c.vendor },
-                "Год" to { c: Soc -> c.year.toString() },
-                "Техпроцесс" to { c: Soc -> "${c.nm} нм" },
-                "Ядер" to { c: Soc -> c.cores.toString() },
+                "Год" to { c: Soc -> if (c.year > 0) c.year.toString() else "Нет данных" },
+                "Техпроцесс" to { c: Soc -> if (c.nm > 0) "${c.nm} нм" else "Нет данных" },
+                "Ядер" to { c: Soc -> if (c.cores > 0) c.cores.toString() else "Нет данных" },
                 "CPU" to { c: Soc -> c.cpu },
                 "GPU" to { c: Soc -> c.gpu },
                 "Индекс класса" to { c: Soc -> c.classIndex.toString() }
@@ -181,13 +181,14 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
                     ) {
                         Column(Modifier.padding(20.dp)) {
                             Text(chip.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                            Text("${chip.vendor} · ${chip.year}")
+                            Text(if (chip.year > 0) "${chip.vendor} · ${chip.year}" else chip.vendor)
                             Spacer(Modifier.height(8.dp))
-                            Text("Техпроцесс: ${chip.nm} нм")
-                            Text("Ядер CPU: ${chip.cores}")
+                            Text(if (chip.nm > 0) "Техпроцесс: ${chip.nm} нм" else "Техпроцесс: нет данных")
+                            Text(if (chip.cores > 0) "Ядер CPU: ${chip.cores}" else "Ядер CPU: нет данных")
+                            chip.note?.let { Text(it) }
                             Text("CPU: ${chip.cpu}")
                             Text("GPU: ${chip.gpu}")
-                            Text("Индекс класса: ${chip.classIndex}/100 (редакторская оценка)")
+                            Text("Индекс класса: ${chip.classIndex}/100")
                             Text("NPU, модем, бенчмарки: Нет данных", color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
                         }
                     }

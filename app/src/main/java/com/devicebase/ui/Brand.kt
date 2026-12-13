@@ -27,7 +27,7 @@ object Brand {
     const val DEVELOPER = "ČEZAR"
     const val TELEGRAM_HANDLE = "cezarurod"
     const val TELEGRAM_WEB = "https://t.me/cezarurod"
-    const val VERSION = "1.2.0"
+    const val VERSION = "1.3.0"
 
     /** Фирменные цвета ČEZAR. Используются только как небольшие акценты поверх Material 3. */
     val Navy = Color(0xFF14101F)

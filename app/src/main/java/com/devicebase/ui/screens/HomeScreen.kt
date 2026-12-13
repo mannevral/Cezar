@@ -97,15 +97,15 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
             is LoadStatus.Loading -> SkeletonList()
             is LoadStatus.Error -> ErrorState(s.message, onRetry = { vm.loadInitial() })
             is LoadStatus.Ready -> {
-                val best = remember(devices, scoring) { devices.sortedByDescending { scoring.overall(it) }.take(10) }
-                val newest = remember(devices) { devices.sortedByDescending { it.year }.take(10) }
-                val announced = remember(devices) { devices.filter { it.status == DeviceStatus.ANNOUNCED } }
-                val brands = remember(devices) { devices.groupingBy { it.brand }.eachCount().toList().sortedByDescending { it.second } }
+                val best = rememberAsync(emptyList<Device>(), devices, scoring) { devices.sortedByDescending { scoring.overall(it) }.take(10) }
+                val newest = rememberAsync(emptyList<Device>(), devices) { devices.sortedByDescending { it.year }.take(10) }
+                val announced = rememberAsync(emptyList<Device>(), devices) { devices.filter { it.status == DeviceStatus.ANNOUNCED } }
+                val brands = rememberAsync(emptyList<Pair<String, Int>>(), devices) { devices.groupingBy { it.brand }.eachCount().toList().sortedByDescending { it.second } }
                 val recent = remember(devices, user) {
                     devices.filter { user[it.id]?.lastViewed != null }
                         .sortedByDescending { user[it.id]?.lastViewed }.take(10)
                 }
-                val recommendations = remember(devices, user, scoring) { recommend(devices, user.filterValues { it.favorite }.keys) }
+                val recommendations = rememberAsync(emptyList<Device>(), devices, user, scoring) { recommend(devices, user.filterValues { it.favorite }.keys) }
 
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {

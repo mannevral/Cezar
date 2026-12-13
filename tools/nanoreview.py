@@ -3,7 +3,8 @@
 
 Правила: перед обходом читается robots.txt, запрещённые пути пропускаются; запрос раз в NANO_DELAY секунд;
 при трёх подряд ответах 403/429 сбор останавливается (обход защиты не делается). Копируются только факты
-(характеристики, числа бенчмарков). Собственные оценки NanoReview («Overall 94» и т. п.) не копируются.
+(характеристики, числа бенчмарков) и оценки NanoReview (Display, Camera, Performance и т. д.): в приложении они
+показываются отдельно и подписаны как чужие.
 
 Парсер работает по тексту страницы, а не по вёрстке: ищет подписи вроде «Refresh rate», «mAh», «Weight».
 Если поле не найдено, оно остаётся пустым, а устройство без обязательных полей пропускается.
@@ -25,7 +26,7 @@ import urllib.robotparser
 BASE = "https://nanoreview.net"
 UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 DELAY = float(os.environ.get("NANO_DELAY", "1.5"))
-PER_BRAND = int(os.environ.get("NANO_PER_BRAND", "100"))
+PER_BRAND = int(os.environ.get("NANO_PER_BRAND", "120"))
 BRANDS = [b.strip() for b in os.environ.get(
     "NANO_BRANDS",
     "apple,samsung,google,xiaomi,redmi,poco,oneplus,vivo,iqoo,oppo,realme,honor,huawei,motorola,nothing,"
@@ -38,6 +39,7 @@ BRAND_NAMES = {"oneplus": "OnePlus", "poco": "POCO", "hmd": "HMD", "zte": "ZTE",
 
 MISSING = {}
 SAMPLE = []
+NO_SCORES = [0]
 
 
 class Blocked(Exception):
@@ -146,6 +148,21 @@ def parse_phone(text, brand_slug, slug):
             continue
         val = float(raw.replace(",", ""))
         dev[key] = val if conv is float else int(val)
+    sc = first(r"Display\s+(\d{1,3})\D{1,12}Camera\s+(\d{1,3})\D{1,12}Performance\s+(\d{1,3})\D{1,12}Gaming\s+(\d{1,3})"
+               r"\D{1,12}Battery\s+(\d{1,3})\D{1,12}Connectivity\s+(\d{1,3})\D{1,12}NanoReview Score\s+(\d{1,3})", text)
+    if sc:
+        for key, g in zip(("nrDisplay", "nrCamera", "nrPerformance", "nrGaming", "nrBattery", "nrConnectivity", "nrScore"), sc.groups()):
+            if 0 < int(g) <= 100:
+                dev[key] = int(g)
+    else:
+        for key, label in (("nrDisplay", "Display"), ("nrCamera", "Camera"), ("nrPerformance", "Performance"),
+                           ("nrGaming", "Gaming"), ("nrBattery", "Battery"), ("nrConnectivity", "Connectivity"),
+                           ("nrScore", "NanoReview Score")):
+            m = first(r"(?m)^" + label + r"[ \n]+(\d{1,3})$", text)
+            if m and 0 < int(m.group(1)) <= 100:
+                dev[key] = int(m.group(1))
+    if "nrScore" not in dev:
+        NO_SCORES[0] += 1
     ip = f(r"\b(IP\d{2}(?:/IP\d{2})?)\b")
     if ip:
         dev["ip"] = ip
@@ -178,20 +195,28 @@ def collect(log=print):
             if not allowed(list_url):
                 log(f"NanoReview: {list_url} запрещён robots.txt, пропускаю")
                 continue
-            try:
-                page = _get(list_url)
-            except urllib.error.HTTPError as e:
-                if e.code in (403, 429):
-                    blocked += 1
-                    if blocked >= 3:
-                        raise Blocked(e.code)
+            slugs = []
+            for page_no in range(1, 6):
+                try:
+                    page = _get(list_url if page_no == 1 else f"{list_url}?page={page_no}")
+                except urllib.error.HTTPError as e:
+                    if e.code in (403, 429):
+                        blocked += 1
+                        if blocked >= 3:
+                            raise Blocked(e.code)
+                    time.sleep(DELAY)
+                    break
+                except Exception:
+                    break
+                blocked = 0
+                found = [x for x in dict.fromkeys(re.findall(r"/en/phone/([a-z0-9][a-z0-9\-]+)", page)) if x not in slugs]
                 time.sleep(DELAY)
-                continue
-            except Exception:
-                continue
-            blocked = 0
-            slugs = list(dict.fromkeys(re.findall(r"/en/phone/([a-z0-9][a-z0-9\-]+)", page)))[:PER_BRAND]
-            time.sleep(DELAY)
+                if not found:
+                    break
+                slugs += found
+                if len(slugs) >= PER_BRAND:
+                    break
+            slugs = slugs[:PER_BRAND]
             for slug in slugs:
                 url = f"{BASE}/en/phone/{slug}"
                 if not allowed(url):
@@ -219,7 +244,69 @@ def collect(log=print):
         log("NanoReview: чего не нашлось на непрошедших страницах: " + ", ".join(f"{k}: {v}" for k, v in MISSING.items()))
     if SAMPLE:
         log("NanoReview, пример непрошедшей страницы: " + SAMPLE[0])
+    if NO_SCORES[0]:
+        log(f"NanoReview: у {NO_SCORES[0]} разобранных страниц не нашлись оценки (Display/Camera/...); проверьте формат страницы.")
     log(f"NanoReview: страниц обработано {tried}, устройств получено {len(out)}, не разобрано {fail}")
     if tried >= 20 and len(out) < tried * 0.2:
         log("ВНИМАНИЕ: разобрано меньше 20% страниц, формат страниц, вероятно, отличается от ожидаемого (tools/nanoreview.py).")
+    return list(out.values())
+
+
+def parse_soc_rows(page):
+    """Таблица рейтинга процессоров NanoReview -> список словарей. Разбор по тексту строк, а не по вёрстке."""
+    out = []
+    for row in re.split(r"(?i)<tr\b", page)[1:]:
+        m = re.search(r'(?is)href="[^"]*/soc/([a-z0-9\-]+)"[^>]*>(.*?)</a>', row)
+        if not m:
+            continue
+        name_lines = [x for x in to_text(m.group(2)).split("\n") if x]
+        if not name_lines:
+            continue
+        name = re.sub(r"\s*\((?:Gen\s*\d+)\)", "", name_lines[0]).strip()
+        rest = to_text(row[m.end():])
+        rest = re.sub(r"(?<=\d),(?=\d{3})", "", rest)
+        flat = " ".join(rest.split("\n"))
+        antutu = first(r"\b(\d{6,7})\b", flat)
+        gb = first(r"\b(\d{3,4})\s*/\s*(\d{3,5})\b", flat)
+        if not antutu or not gb:
+            continue
+        before = flat[:antutu.start()]
+        rating = first(r"\b(\d{2,3})\b", before)
+        cores = first(r"\b(\d{1,2})\s*\(([\d+]+)\)", flat)
+        rec = {"slug": m.group(1), "name": name, "antutu": int(antutu.group(1)),
+               "gbSingle": int(gb.group(1)), "gbMulti": int(gb.group(2)),
+               "rating": int(rating.group(1)) if rating and int(rating.group(1)) <= 100 else None,
+               "cores": int(cores.group(1)) if cores else 0}
+        out.append(rec)
+    return out
+
+
+def collect_socs(log=print):
+    """Рейтинг процессоров NanoReview: AnTuTu, Geekbench 6 и оценка для каждого чипа."""
+    rp = urllib.robotparser.RobotFileParser()
+    try:
+        rp.parse(_get(BASE + "/robots.txt").splitlines())
+    except Exception as e:
+        log(f"NanoReview (процессоры): robots.txt не прочитан ({e}); пропускаю.")
+        return []
+    out = {}
+    for page_no in range(1, 8):
+        url = f"{BASE}/en/soc-list/rating" + ("" if page_no == 1 else f"?page={page_no}")
+        if not (rp.can_fetch(UA["User-Agent"], url) or rp.can_fetch("*", url)):
+            log(f"NanoReview: {url} запрещён robots.txt, пропускаю")
+            break
+        try:
+            page = _get(url)
+        except Exception as e:
+            log(f"NanoReview (процессоры): {url}: {e}")
+            break
+        rows = parse_soc_rows(page)
+        if not rows:
+            if page_no == 1:
+                log("ВНИМАНИЕ: таблица процессоров не разобрана. Начало текста: " + to_text(page)[:500].replace("\n", " | "))
+            break
+        for r in rows:
+            out.setdefault(r["slug"], r)
+        time.sleep(DELAY)
+    log(f"NanoReview: процессоров получено {len(out)}")
     return list(out.values())

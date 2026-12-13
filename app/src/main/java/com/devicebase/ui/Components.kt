@@ -152,8 +152,18 @@ fun DeviceRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    d.launchPriceUsd?.let { "от \$$it" } ?: "Цена: нет данных",
-                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium
+                    cameraSummary(d), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    (d.launchPriceUsd?.let { "от \$$it" } ?: "Цена: нет данных") +
+                        when (d.verification) {
+                            "confirmed" -> "  ·  ✓ данные сверены"
+                            "conflict" -> "  ·  ⚠ источники расходятся"
+                            else -> ""
+                        },
+                    style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -285,4 +295,16 @@ fun InfoIconButton(onClick: () -> Unit) {
     IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
         Icon(Icons.Filled.Info, "Что это значит?", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+
+/** Кратко о камерах: «Камеры: 50+12+8 МП · ОЗУ до 12 ГБ». */
+fun cameraSummary(d: Device): String {
+    val mps = d.cameras.mapNotNull { Regex("(\\d+)\\s*МП").find(it)?.groupValues?.get(1) }
+    val cam = when {
+        mps.isNotEmpty() -> "Камеры: ${mps.joinToString("+")} МП"
+        d.mainCameraMp != null -> "Камера: ${d.mainCameraMp} МП"
+        else -> "Камеры: нет данных"
+    }
+    return if (d.maxRam > 0) "$cam · ОЗУ до ${d.maxRam} ГБ" else cam
 }

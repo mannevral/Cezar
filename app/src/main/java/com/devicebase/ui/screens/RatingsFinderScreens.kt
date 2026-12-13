@@ -85,7 +85,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
     val minPrice = minPriceText.toIntOrNull()
     val maxPrice = maxPriceText.toIntOrNull()
 
-    val ranked = remember(devices, scoring, kind, brands, yearFrom, ascending, minPrice, maxPrice) {
+    val ranked = rememberAsync(emptyList<Pair<com.devicebase.domain.model.Device, Double>>(), devices, scoring, kind, brands, yearFrom, ascending, minPrice, maxPrice) {
         val filtered = devices.filter { d ->
             val p = d.launchPriceUsd
             val priceOk = (minPrice == null || (p != null && p >= minPrice)) &&
@@ -96,7 +96,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
         if (ascending) scored.sortedBy { it.second } else scored.sortedByDescending { it.second }
     }
     val maxValue = ranked.maxOfOrNull { it.second } ?: 1.0
-    val allBrands = remember(devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val allBrands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
     val yearOptions = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2018..m).toList() }
     val filtersActive = brands.isNotEmpty() || yearFrom != null || minPrice != null || maxPrice != null
 
@@ -245,10 +245,10 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
         minRamGb = minRam ?: 0,
         minStorageGb = minStorage ?: 0
     )
-    val results = remember(devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
+    val results = rememberAsync(emptyList<com.devicebase.domain.usecase.FinderResult>(), devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
         SmartphoneFinder.find(devices, criteria, scoring).take(10)
     }
-    val allBrands = remember(devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val allBrands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Подбор смартфона", nav)

@@ -14,14 +14,19 @@ android {
         applicationId = "com.devicebase"
         minSdk = 29
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // Релизная сборка заметно быстрее отладочной: код оптимизирован, отладка выключена.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // Подпись ключом отладки, чтобы APK ставился без настройки собственного ключа.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

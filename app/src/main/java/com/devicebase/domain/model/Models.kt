@@ -64,7 +64,18 @@ data class Device(
     val priceOffers: Int? = null,
     val priceUpdatedAt: String? = null,
     /** История цены: дата (ГГГГ-ММ-ДД) -> медианная цена, евро. Накапливается при каждом обновлении каталога. */
-    val priceHistory: Map<String, Int> = emptyMap()
+    val priceHistory: Map<String, Int> = emptyMap(),
+    /** Оценки NanoReview (0–100) для этого устройства. Это чужие оценки, они показываются отдельно от наших. */
+    val nrDisplay: Int? = null,
+    val nrCamera: Int? = null,
+    val nrPerformance: Int? = null,
+    val nrGaming: Int? = null,
+    val nrBattery: Int? = null,
+    val nrConnectivity: Int? = null,
+    val nrScore: Int? = null,
+    /** confirmed — ключевые параметры совпали у двух источников; conflict — расходятся; null — источник один. */
+    val verification: String? = null,
+    val verifyNote: String? = null
 ) {
     val fullName: String
         get() = if (name.startsWith(brand, ignoreCase = true)) name else "$brand $name"
@@ -77,12 +88,14 @@ data class Device(
 data class Soc(
     val name: String,
     val vendor: String,
-    val nm: Int,
-    val cores: Int,
-    val cpu: String,
-    val gpu: String,
-    val year: Int,
-    /** Редакторский индекс класса чипа 0–100. Это НЕ результат бенчмарка. */
+    /** 0 — неизвестно. */
+    val nm: Int = 0,
+    val cores: Int = 0,
+    val cpu: String = "Нет данных",
+    val gpu: String = "Нет данных",
+    /** 0 — неизвестно. */
+    val year: Int = 0,
+    /** Индекс класса чипа 0–100: редакторский у встроенных чипов, оценка NanoReview у чипов из обновления каталога. */
     val classIndex: Int,
     val note: String? = null
 )

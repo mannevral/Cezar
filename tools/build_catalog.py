@@ -334,6 +334,81 @@ def kimovil_prices(devices):
     print(f"Kimovil: цены найдены для {found}, не найдены для {missing}")
 
 
+def full_name(d):
+    n, b = d.get("name", ""), d.get("brand", "")
+    return n if n.lower().startswith(b.lower()) else f"{b} {n}"
+
+
+def nkey(d):
+    """Ключ для сопоставления одного телефона в разных источниках: бренд+название без знаков."""
+    return re.sub(r"[^a-z0-9]", "", full_name(d).lower())
+
+
+def skey(name):
+    n = re.sub(r"\(.*?\)", "", (name or "").lower()).replace("plus", "+")
+    n = re.sub(r"\b(qualcomm|mediatek|samsung|apple|google|huawei|hisilicon|unisoc|xiaomi)\b", "", n)
+    return re.sub(r"[^a-z0-9+]", "", n)
+
+
+def cross_check(a, b):
+    """Сверка ключевых параметров одного устройства по двум источникам. Возвращает (статус, пояснение) или (None, None)."""
+    same, diff = 0, []
+
+    def cmp(label, x, y, tol_abs, tol_rel, unit):
+        nonlocal same
+        if x in (None, 0) or y in (None, 0):
+            return
+        if abs(x - y) > tol_abs and abs(x - y) / max(x, y) > tol_rel:
+            diff.append(f"{label}: {x} против {y} {unit}")
+        else:
+            same += 1
+
+    cmp("аккумулятор", a.get("batteryMah"), b.get("batteryMah"), 150, 0.03, "мАч")
+    cmp("экран", a.get("displayInches"), b.get("displayInches"), 0.15, 0.02, "″")
+    cmp("вес", a.get("weightG"), b.get("weightG"), 8, 0.04, "г")
+    if diff:
+        return "conflict", "Расхождения между TechAPI и NanoReview (показаны значения TechAPI): " + "; ".join(diff)
+    if same >= 2:
+        return "confirmed", f"Совпали {same} параметров из двух независимых источников (TechAPI и NanoReview)."
+    return None, None
+
+
+def soc_vendor(n):
+    n = n.lower()
+    for key, v in (("snapdragon", "Qualcomm"), ("dimensity", "MediaTek"), ("helio", "MediaTek"), ("exynos", "Samsung"),
+                   ("tensor", "Google"), ("kirin", "Huawei"), ("xring", "Xiaomi"), ("unisoc", "UNISOC"), ("tiger", "UNISOC")):
+        if key in n:
+            return v
+    return "Apple" if re.match(r"(apple )?a\d{2}", n) else "Другой"
+
+
+def apply_soc_benchmarks(devices, rows):
+    """Бенчмарки чипов NanoReview -> устройства (если у телефона своих измерений нет) и список чипов для приложения."""
+    if not rows:
+        return []
+    by = {skey(r["name"]): r for r in rows}
+    filled = 0
+    for d in devices:
+        r = by.get(skey(d.get("soc")))
+        if not r:
+            continue
+        d["soc"] = r["name"]
+        got = False
+        for key, val in (("antutu", r["antutu"]), ("geekbenchSingle", r["gbSingle"]), ("geekbenchMulti", r["gbMulti"])):
+            if d.get(key) in (None, 0):
+                d[key] = val
+                d.setdefault("fieldSources", {})[key] = "NanoReview (по чипу)"
+                got = True
+        filled += got
+    print(f"Бенчмарки чипов проставлены {filled} устройствам из {len(devices)}")
+    out = []
+    for r in rows:
+        out.append({"name": r["name"], "vendor": soc_vendor(r["name"]), "cores": r["cores"],
+                    "classIndex": r["rating"] if r["rating"] is not None else 0,
+                    "note": f"AnTuTu 11: {r['antutu']:,} · Geekbench 6: {r['gbSingle']}/{r['gbMulti']} (NanoReview)".replace(",", " ")})
+    return out
+
+
 def main():
     path = os.environ.get("TECHAPI_ZIP")
     if not path:
@@ -376,29 +451,40 @@ def main():
         print("ОШИБКА: ни одной подходящей записи. Формат данных источника мог измениться.", file=sys.stderr)
         sys.exit(1)
 
-    # NanoReview: новинки, которых нет в TechAPI, плюс бенчмарки. Для уже известных устройств только дополняем пустые поля.
+    # NanoReview: новинки, которых нет в TechAPI, оценки, бенчмарки и сверка характеристик двух источников.
+    socs_out = []
     if os.environ.get("NANO_ENABLED", "1") == "1":
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import nanoreview
             by_id = {d["id"]: d for d in devices}
-            added = 0
+            by_key = {}
+            for d in devices:
+                by_key.setdefault(nkey(d), d)
+            added = confirmed = conflicts = 0
             for nd in nanoreview.collect():
-                cur = by_id.get(nd["id"])
+                cur = by_id.get(nd["id"]) or by_key.get(nkey(nd))
                 if cur is None:
                     devices.append(nd)
                     by_id[nd["id"]] = nd
+                    by_key.setdefault(nkey(nd), nd)
                     added += 1
                     continue
+                status, note = cross_check(cur, nd)
+                if status:
+                    cur["verification"], cur["verifyNote"] = status, note
+                    confirmed += status == "confirmed"
+                    conflicts += status == "conflict"
                 for k, v in nd.items():
                     if k in ("sources", "updatedAt", "id"):
                         continue
                     if cur.get(k) in (None, "", [], "Нет данных"):
                         cur[k] = v
-                    elif k in ("antutu", "geekbenchSingle", "geekbenchMulti"):
+                    elif k in ("antutu", "geekbenchSingle", "geekbenchMulti") or k.startswith("nr"):
                         cur[k] = v
                 cur["sources"] = list(dict.fromkeys(cur.get("sources", []) + ["NanoReview"]))
-            print(f"NanoReview: добавлено новых устройств {added}")
+            print(f"NanoReview: добавлено новых устройств {added}; сверено совпало {confirmed}, расходится {conflicts}")
+            socs_out = apply_soc_benchmarks(devices, nanoreview.collect_socs())
             devices.sort(key=lambda d: (-d["year"], d["brand"], d["name"]))
             devices = devices[:MAX_DEVICES]
         except Exception as e:  # сбор данных NanoReview не должен ронять всю сборку
@@ -423,7 +509,7 @@ def main():
         "source": "Data from TechAPI (https://github.com/GetTechAPI/TechAPI), CC-BY-SA 4.0. "
                   "Записи собраны из Wikipedia и официальных страниц производителей. Цены: Kimovil. Поля без данных оставлены пустыми.",
         "devices": devices,
-        "socs": [],
+        "socs": socs_out,
     }
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:

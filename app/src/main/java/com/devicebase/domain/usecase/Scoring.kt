@@ -3,6 +3,7 @@ package com.devicebase.domain.usecase
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.model.Soc
 import kotlin.math.ln
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.sqrt
 
 enum class Category(val label: String, val weight: Double) {
@@ -36,7 +37,12 @@ enum class RatingKind(val label: String, val unit: String) {
     DISPLAY("Дисплей", "из 100"),
     VALUE("Цена / баллы", "баллов на 100 $"),
     COMPACT("Компактность", "из 100"),
-    SOFTWARE("Поддержка ПО", "из 100")
+    SOFTWARE("Поддержка ПО", "из 100"),
+    NR_OVERALL("NanoReview: общий", "из 100"),
+    NR_CAMERA("NanoReview: камера", "из 100"),
+    NR_PERFORMANCE("NanoReview: мощность", "из 100"),
+    NR_DISPLAY("NanoReview: дисплей", "из 100"),
+    NR_BATTERY("NanoReview: батарея", "из 100")
 }
 
 /**
@@ -66,7 +72,41 @@ class Scoring(private val socs: Map<String, Soc>) {
         return ip.filter { it.isDigit() }.take(2).toDoubleOrNull()
     }
 
-    fun score(d: Device, c: Category): Double? = when (c) {
+    private class Cached(val device: Device, val scores: DoubleArray, val overall: Double)
+
+    // Кэш посчитанных оценок: тысячи устройств сортируются и показываются много раз, считать каждый раз незачем.
+    // Запись актуальна, пока в списке тот же самый объект устройства (проверка по ссылке).
+    private val cache = ConcurrentHashMap<String, Cached>()
+
+    private fun cached(d: Device): Cached {
+        val hit = cache[d.id]
+        if (hit != null && hit.device === d) return hit
+        val cats = Category.values()
+        val arr = DoubleArray(cats.size) { compute(d, cats[it]) ?: Double.NaN }
+        var sum = 0.0
+        var w = 0.0
+        for (c in cats) {
+            val v = arr[c.ordinal]
+            if (!v.isNaN()) { sum += v * c.weight; w += c.weight }
+        }
+        val fresh = Cached(d, arr, if (w == 0.0) 0.0 else sum / w)
+        cache[d.id] = fresh
+        return fresh
+    }
+
+    fun score(d: Device, c: Category): Double? = cached(d).scores[c.ordinal].let { if (it.isNaN()) null else it }
+
+    /** Производительность по измеренным бенчмаркам (AnTuTu, Geekbench 6). Null, если измерений нет. */
+    private fun benchPerformance(d: Device): Double? {
+        var sum = 0.0
+        var w = 0.0
+        d.antutu?.let { sum += frac(it.toDouble(), 5_200_000.0) * 0.5; w += 0.5 }
+        d.geekbenchMulti?.let { sum += frac(it.toDouble(), 13_000.0) * 0.25; w += 0.25 }
+        d.geekbenchSingle?.let { sum += frac(it.toDouble(), 4_200.0) * 0.25; w += 0.25 }
+        return if (w == 0.0) null else sum / w * 100
+    }
+
+    private fun compute(d: Device, c: Category): Double? = when (c) {
         Category.DISPLAY -> {
             val ppi = pixelsPerInch(d)
             val oled = if (d.panel.contains("OLED", ignoreCase = true)) 15.0 else 0.0
@@ -76,16 +116,22 @@ class Scoring(private val socs: Map<String, Soc>) {
         }
         Category.PERFORMANCE -> {
             // Если чип не найден в справочнике процессоров, оценки производительности нет (не ноль).
-            soc(d)?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
+            benchPerformance(d)
+                ?: d.nrPerformance?.toDouble()
+                ?: soc(d)?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
         }
         Category.CAMERA -> {
-            if (d.cameras.isEmpty() && d.mainCameraMp == null) {
+            if (d.nrCamera != null) {
+                d.nrCamera.toDouble()
+            } else if (d.cameras.isEmpty() && d.mainCameraMp == null) {
                 null
             } else {
+                // По одним характеристикам качество съёмки не оценить: потолок 55 баллов,
+                // чтобы телефоны с большим числом мегапикселей не обгоняли проверенные оценки.
                 val tele = d.cameras.any { it.contains("Телефото") || it.contains("Перископ") }
-                frac((d.mainCameraMp ?: 0).toDouble(), 50.0) * 40 +
-                    frac(d.cameras.size.toDouble(), 4.0) * 30 +
-                    (if (tele) 30.0 else 0.0)
+                (frac((d.mainCameraMp ?: 0).toDouble(), 50.0) * 30 +
+                    frac(d.cameras.size.toDouble(), 4.0) * 35 +
+                    (if (tele) 35.0 else 0.0)) * 0.55
             }
         }
         Category.BATTERY -> frac(d.batteryMah.toDouble(), 6000.0) * 100
@@ -126,8 +172,8 @@ class Scoring(private val socs: Map<String, Soc>) {
     /** Как устроена оценка категории (показывается пользователю). */
     fun methodology(c: Category): String = when (c) {
         Category.DISPLAY -> "Частота обновления (до 30 баллов, максимум при 144 Гц) + яркость (до 30, максимум 4500 нит) + плотность пикселей (до 25, максимум 500 ppi) + OLED-матрица (15)."
-        Category.PERFORMANCE -> "Индекс класса чипа × 0,85 + оперативная память (до 15, максимум при 16 ГБ). Индекс — редакторская оценка поколения и класса чипа, а не результат бенчмарка."
-        Category.CAMERA -> "Разрешение основной камеры (до 40, предел 50 МП: больше мегапикселей баллов не добавляет) + число модулей (до 30, максимум 4) + телефото или перископ (30)."
+        Category.PERFORMANCE -> "По измерениям: AnTuTu (вес 50%, шкала до 5,2 млн) и Geekbench 6 — все ядра (25%, до 13 000) и одно ядро (25%, до 4 200). Результаты берутся у самого телефона, а если их нет — у его чипа (NanoReview). Если измерений нет совсем, берётся оценка производительности NanoReview, а затем редакторский индекс чипа."
+        Category.CAMERA -> "Если есть оценка камеры NanoReview, берётся она. Иначе только по характеристикам: мегапиксели (до 30, предел 50 МП) + число модулей (до 35) + телефото (35), результат умножается на 0,55, то есть максимум 55 баллов: по спецификации качество снимков не оценить."
         Category.BATTERY -> "Ёмкость аккумулятора: 6000 мАч и больше — 100 баллов."
         Category.CHARGING -> "Проводная зарядка (до 75, максимум 100 Вт) + беспроводная (до 25, максимум 50 Вт). Если мощность неизвестна, категория не учитывается."
         Category.MEMORY -> "Оперативная память (до 60, максимум 16 ГБ) + накопитель (до 40, шкала логарифмическая от 64 ГБ до 1 ТБ)."
@@ -144,18 +190,7 @@ class Scoring(private val socs: Map<String, Soc>) {
         }
     }
 
-    fun overall(d: Device): Double {
-        var sum = 0.0
-        var w = 0.0
-        for (c in Category.values()) {
-            val s = score(d, c)
-            if (s != null) {
-                sum += s * c.weight
-                w += c.weight
-            }
-        }
-        return if (w == 0.0) 0.0 else sum / w
-    }
+    fun overall(d: Device): Double = cached(d).overall
 
     fun compactness(d: Device): Double =
         frac(230.0 - d.weightG, 100.0) * 50 + frac(7.0 - d.displayInches, 1.5) * 50
@@ -181,5 +216,10 @@ class Scoring(private val socs: Map<String, Soc>) {
         RatingKind.VALUE -> value(d)
         RatingKind.COMPACT -> compactness(d)
         RatingKind.SOFTWARE -> score(d, Category.SOFTWARE)
+        RatingKind.NR_OVERALL -> d.nrScore?.toDouble()
+        RatingKind.NR_CAMERA -> d.nrCamera?.toDouble()
+        RatingKind.NR_PERFORMANCE -> d.nrPerformance?.toDouble()
+        RatingKind.NR_DISPLAY -> d.nrDisplay?.toDouble()
+        RatingKind.NR_BATTERY -> d.nrBattery?.toDouble()
     }
 }

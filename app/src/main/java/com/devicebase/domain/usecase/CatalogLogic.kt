@@ -11,6 +11,18 @@ object SearchEngine {
 
     fun normalize(s: String): String = s.lowercase().replace(splitter, " ").trim()
 
+    private class Hay(val device: Device, val text: String, val words: List<String>)
+
+    // Строка для поиска строится один раз на устройство, а не при каждой букве запроса.
+    private val hayCache = java.util.concurrent.ConcurrentHashMap<String, Hay>()
+
+    private fun hay(d: Device): Hay {
+        val hit = hayCache[d.id]
+        if (hit != null && hit.device === d) return hit
+        val text = haystack(d)
+        return Hay(d, text, text.split(" ")).also { hayCache[d.id] = it }
+    }
+
     private fun haystack(d: Device): String {
         val extra = buildString {
             append(d.refreshHz ?: "").append("hz ")
@@ -30,8 +42,9 @@ object SearchEngine {
     fun score(d: Device, query: String): Int {
         val q = normalize(query)
         if (q.isEmpty()) return 1
-        val hay = haystack(d)
-        val words = hay.split(" ")
+        val h = hay(d)
+        val hay = h.text
+        val words = h.words
         var total = 0
         for (token in q.split(" ")) {
             val s = when {
