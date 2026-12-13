@@ -139,6 +139,18 @@ class DeviceRepository(
             }
         }
 
+    /** Removes obsolete rows from the previous full catalog after a complete seed import. */
+    suspend fun pruneStaleCatalogDevices(retainedIds: Set<String>): Int {
+        val staleIds = deviceDao.catalogDeviceIds().filterNot { it in retainedIds }
+        var removed = 0
+        staleIds.chunked(500).forEach { batch -> removed += deviceDao.deleteDevices(batch) }
+        if (removed > 0) {
+            deviceDao.clearRatings()
+            deviceDao.clearRatingStates()
+        }
+        return removed
+    }
+
     suspend fun pruneUnsupportedDevices(): Int {
         val removed = deviceDao.deleteUnsupportedDevices()
         if (removed > 0) {
