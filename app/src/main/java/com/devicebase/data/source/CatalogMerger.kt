@@ -124,7 +124,9 @@ object CatalogMerger {
         for (field in fields) {
             val baseValue = field.get(device)
             val incomingValue = field.get(other)
+            val incomingOrigin = other.fieldSources[field.name]
             when {
+                incomingOrigin != null && incomingOrigin != source.id -> Unit
                 missing(incomingValue) -> Unit
                 missing(baseValue) -> {
                     device = field.set(device, incomingValue)
