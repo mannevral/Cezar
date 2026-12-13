@@ -933,6 +933,11 @@ def main():
         devices = extra + devices
         print(f"Ручных дополнений: {len(extra)}")
     devices = [d for d in devices if str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
+    for device in devices:
+        raw_brand = str(device.get("brand") or "").strip()
+        device["brand"] = BRAND_NAMES.get(raw_brand.lower(), raw_brand)
+        if str(device.get("series") or "").strip().lower() == raw_brand.lower():
+            device["series"] = device["brand"]
     devices, collapsed_variants = merge_device_variants(devices)
     print(f"Объединено SKU-вариантов в общие модели: {collapsed_variants}; осталось моделей: {len(devices)}")
     kimovil_prices(devices)
