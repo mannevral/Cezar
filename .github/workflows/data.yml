@@ -2,7 +2,7 @@ name: Full NanoReview smartphone catalog and release
 
 on:
   push:
-    branches: [ fix/stable-nanoreview-catalog-v2 ]
+    branches: [ fix/stable-nanoreview-catalog-v2, perf/streaming-100k-catalog ]
     paths-ignore:
       - "app/src/main/assets/catalog.json"
   schedule:
