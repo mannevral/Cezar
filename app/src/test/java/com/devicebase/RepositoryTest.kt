@@ -3,6 +3,10 @@ package com.devicebase
 import com.devicebase.data.local.ComparisonDao
 import com.devicebase.data.local.DeviceDao
 import com.devicebase.data.local.DeviceEntity
+import com.devicebase.data.local.DeviceRatingEntity
+import com.devicebase.data.local.DeviceRatingRow
+import com.devicebase.data.local.RatingCacheStateEntity
+import androidx.paging.PagingSource
 import com.devicebase.data.local.SavedComparisonEntity
 import com.devicebase.data.local.UserDao
 import com.devicebase.data.local.UserDataEntity
@@ -24,6 +28,18 @@ private class FakeDeviceDao : DeviceDao {
     override fun observeAll(): Flow<List<DeviceEntity>> = state
     override suspend fun count(): Int = state.value.size
     override suspend fun findByIds(ids: List<String>): List<DeviceEntity> = state.value.filter { it.id in ids }
+    override fun paging(query: String, brandsCsv: String, yearFrom: Int?, maxPrice: Int?, minInches: Double?, maxInches: Double?, minRefresh: Int?, minRam: Int?, minStorage: Int?, minBattery: Int?, minWired: Double?, onlyIp: Boolean, only5g: Boolean, onlyWireless: Boolean, osFilter: String, framesCsv: String, socVendorsCsv: String, resolutionMin: Int?, sort: String): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
+    override suspend fun brands(): List<String> = state.value.map { it.brand }.distinct()
+    override suspend fun maxYear(): Int = state.value.maxOfOrNull { it.year } ?: 0
+    override suspend fun pageAll(offset: Int, limit: Int): List<DeviceEntity> = state.value.sortedBy { it.id }.drop(offset).take(limit)
+    override suspend fun ratingCacheState(kind: String): RatingCacheStateEntity? = null
+    override suspend fun clearRatings() {}
+    override suspend fun clearRatingStates() {}
+    override suspend fun clearRatingsForKind(kind: String) {}
+    override suspend fun clearRatingStateForKind(kind: String) {}
+    override suspend fun upsertRatings(items: List<DeviceRatingEntity>) {}
+    override suspend fun setRatingCacheState(state: RatingCacheStateEntity) {}
+    override fun ratingPaging(kind: String, ascending: Boolean, brandsCsv: String, yearFrom: Int?, minPrice: Int?, maxPrice: Int?): PagingSource<Int, DeviceRatingRow> = error("not used in repository unit tests")
     override suspend fun upsertAll(items: List<DeviceEntity>) {
         val map = state.value.associateBy { it.id }.toMutableMap()
         items.forEach { map[it.id] = it }
