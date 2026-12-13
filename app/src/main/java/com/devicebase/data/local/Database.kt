@@ -158,6 +158,22 @@ interface DeviceDao {
         framesCsv: String, socVendorsCsv: String, resolutionMin: Int?, sort: String
     ): PagingSource<Int, DeviceEntity>
 
+    @Query("SELECT * FROM devices
+        WHERE brand = :brand
+          AND (:series IS NULL OR series = :series)
+          AND (:year IS NULL OR year = :year)
+        ORDER BY year DESC, name COLLATE NOCASE")
+    fun brandPaging(brand: String, series: String?, year: Int?): PagingSource<Int, DeviceEntity>
+
+    @Query("SELECT DISTINCT series FROM devices WHERE brand = :brand ORDER BY series COLLATE NOCASE")
+    suspend fun brandSeries(brand: String): List<String>
+
+    @Query("SELECT DISTINCT year FROM devices WHERE brand = :brand AND year > 0 ORDER BY year DESC")
+    suspend fun brandYears(brand: String): List<Int>
+
+    @Query("SELECT COUNT(*) FROM devices WHERE brand = :brand")
+    suspend fun brandDeviceCount(brand: String): Int
+
     @Query("SELECT DISTINCT brand FROM devices ORDER BY brand COLLATE NOCASE")
     suspend fun brands(): List<String>
 
