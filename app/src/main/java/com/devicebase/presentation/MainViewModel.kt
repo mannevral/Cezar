@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flowOf
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
@@ -112,6 +113,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _status = MutableStateFlow<LoadStatus>(LoadStatus.Loading)
     val status: StateFlow<LoadStatus> = _status
+
+    private val homeCuratedIds = listOf(
+        "apple-iphone-16-pro", "samsung-galaxy-s25-ultra", "google-pixel-9-pro",
+        "samsung-galaxy-s25", "apple-iphone-16", "google-pixel-9",
+        "samsung-galaxy-a55-5g", "google-pixel-8a", "nothing-phone-2a",
+        "xiaomi-14-ultra", "oneplus-13", "poco-f6-pro"
+    )
+
+    val homeBest: StateFlow<List<Device>> = status.flatMapLatest { state ->
+        if (state is LoadStatus.Ready) scoring.flatMapLatest { score ->
+            flow { emit(repo.topRated(RatingKind.OVERALL, score, 10)) }.flowOn(Dispatchers.IO)
+        } else flowOf(emptyList())
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(stopTimeoutMillis = 5_000, replayExpirationMillis = 0),
+        emptyList()
+    )
+
+    val homeNewest: StateFlow<List<Device>> = status.flatMapLatest { state ->
+        if (state is LoadStatus.Ready) flow { emit(repo.topNewest(10)) }.flowOn(Dispatchers.IO)
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyList())
+
+    val homeBrands = status.flatMapLatest { state ->
+        if (state is LoadStatus.Ready) flow { emit(repo.brandCounts()) }.flowOn(Dispatchers.IO)
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyList())
+
+    val homeCurated: StateFlow<List<Device>> = status.flatMapLatest { state ->
+        if (state is LoadStatus.Ready) flow { emit(repo.findDevices(homeCuratedIds)) }.flowOn(Dispatchers.IO)
+        else flowOf(emptyList())
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyList())
+
+    val homeRecent: StateFlow<List<Device>> = combine(status, userData) { state, data ->
+        if (state is LoadStatus.Ready) data.values
+            .filter { it.lastViewed != null }
+            .sortedByDescending { it.lastViewed }
+            .take(10)
+            .map { it.deviceId }
+        else emptyList()
+    }.flatMapLatest { ids -> flow { emit(repo.findDevices(ids)) }.flowOn(Dispatchers.IO) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyList())
 
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val refreshing = MutableStateFlow(false)
