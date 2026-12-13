@@ -10,6 +10,7 @@ import com.devicebase.domain.model.Device
 import com.devicebase.domain.model.SavedComparison
 import com.devicebase.domain.model.UserData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -22,7 +23,7 @@ class DeviceRepository(
 ) {
     // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
     // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
-    val devices: Flow<List<Device>> = deviceDao.observeAll().map { list ->
+    val devices: Flow<List<Device>> = deviceDao.observeAll().debounce(400).map { list ->
         list.mapNotNull { e ->
             runCatching { json.decodeFromString(Device.serializer(), e.json) }.getOrNull()
         }
