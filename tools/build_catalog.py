@@ -46,7 +46,7 @@ UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 OUT = os.environ.get("OUT", "site/catalog.json")
 MISSING = {}
 SAMPLES = []
-PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/([^/]+)\.json$")
+PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/(?:[^/]+/)*([^/]+)\.json$")
 
 BRAND_NAMES = {
     "oneplus": "OnePlus", "poco": "POCO", "hmd": "HMD", "zte": "ZTE", "lg": "LG", "htc": "HTC",
@@ -56,6 +56,125 @@ BRAND_NAMES = {
     "nothing": "Nothing", "motorola": "Motorola", "sony": "Sony", "huawei": "Huawei", "nokia": "Nokia",
     "meizu": "Meizu", "fairphone": "Fairphone", "sharp": "Sharp", "tcl": "TCL", "lenovo": "Lenovo",
 }
+
+
+# Конфигурации одного телефона не должны становиться отдельными моделями.
+# Убираем из имени только SKU-метаданные; маркетинговые отличия (Pro/Ultra/FE,
+# поколения, 4G/5G и т. п.) сохраняем.
+MODEL_CODE_PATTERNS = (
+    r"\bSM-[A-Z0-9/]{4,}\b", r"\bA\d{4}\b", r"\bXT\d{3,}[A-Z0-9/-]*\b",
+    r"\bCPH\d{3,}[A-Z0-9/-]*\b", r"\bRMX\d{3,}[A-Z0-9/-]*\b",
+    r"\bAI\d{3,}[A-Z0-9/-]*\b", r"\bI\d{4,}[A-Z0-9/-]*\b",
+    r"\bV\d{4,}[A-Z0-9/-]*\b", r"\b\d{4,}[A-Z0-9/-]*\b",
+)
+REGION_WORDS = (
+    "global", "international", "europe", "european", "india", "indian",
+    "china", "chinese", "us", "usa", "canada", "canadian", "mea",
+    "latin america", "north america", "south america", "japan", "korea",
+    "uk", "eu", "td-lte", "fdd-lte", "wcdma", "gsm",
+)
+COLOR_WORDS = (
+    "phantom black", "phantom silver", "desert titanium", "natural titanium",
+    "blue titanium", "black titanium", "white titanium", "cosmic orange",
+    "midnight", "starlight", "space gray", "space grey", "space black",
+    "graphite", "titanium", "obsidian", "porcelain", "alpine blue",
+    "sapphire", "emerald", "lavender", "purple", "violet", "black",
+    "white", "gray", "grey", "silver", "gold", "blue", "green", "pink",
+    "red", "orange", "yellow", "brown", "beige", "mint",
+)
+
+
+def canonical_model_name(raw_name, brand):
+    """Название семейства без памяти, цвета, SIM, регионального SKU и номера модели."""
+    name = re.sub(r"\s+", " ", str(raw_name or "")).strip()
+    if not name:
+        return ""
+    # Удаляем скобки только если в них SKU/память/идентификатор, а не маркетинговую часть имени.
+    def strip_parenthetical(match):
+        part = match.group(1)
+        if re.search(r"\b(?:\d+\s*(?:GB|TB)|A\d{4}|SM-|XT\d|CPH\d|RMX\d|AI\d|iPhone\s+\d+,\d+)\b", part, re.I):
+            return " "
+        if re.search(r"\b(?:RAM|ROM|storage|memory|dual\s*sim|single\s*sim)\b", part, re.I):
+            return " "
+        return match.group(0)
+    name = re.sub(r"\(([^()]*)\)", strip_parenthetical, name)
+
+    # Конфигурации памяти и тип SIM.
+    name = re.sub(r"\b\d{1,2}\s*GB\s*RAM\b", " ", name, flags=re.I)
+    name = re.sub(r"\b\d{1,2}\s*/\s*\d{2,4}\s*GB\b", " ", name, flags=re.I)
+    name = re.sub(r"\b\d{2,4}\s*GB\b|\b\d+\s*TB\b", " ", name, flags=re.I)
+    name = re.sub(r"\b(?:dual|single|triple)\s*[- ]?SIM\b|\b(?:nano[- ]?SIM|eSIM)\b", " ", name, flags=re.I)
+    name = re.sub(r"\b(?:TD|FDD|TDD)[- ]?LTE\b|\bLTE[- ]?A\b", " ", name, flags=re.I)
+
+    # Аппаратные коды производителя и региональные обозначения.
+    for pattern in MODEL_CODE_PATTERNS:
+        name = re.sub(pattern, " ", name, flags=re.I)
+    for word in sorted(REGION_WORDS, key=len, reverse=True):
+        name = re.sub(r"(?<![A-Za-z0-9])" + re.escape(word) + r"(?![A-Za-z0-9])", " ", name, flags=re.I)
+
+    # Вариант цвета убирается только с конца строки, чтобы не затронуть название линейки.
+    changed = True
+    while changed:
+        changed = False
+        for color in sorted(COLOR_WORDS, key=len, reverse=True):
+            cleaned = re.sub(r"(?:\s+|[-,])" + re.escape(color) + r"\s*$", "", name, flags=re.I).strip()
+            if cleaned != name:
+                name, changed = cleaned, True
+                break
+
+    name = re.sub(r"\b(?:standard|premium)\s+edition\b|\bedition\b", " ", name, flags=re.I)
+    name = re.sub(r"[\s,;/|_-]+$", "", name).strip()
+    name = re.sub(r"\s+", " ", name)
+    # Название в приложении хранится без повторения бренда.
+    brand_name = pretty(brand)
+    if name.lower().startswith(brand_name.lower() + " "):
+        name = name[len(brand_name):].strip()
+    return name
+
+
+def canonical_device_id(brand_slug, name):
+    suffix = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    return f"{brand_slug.lower()}-{suffix}" if suffix else f"{brand_slug.lower()}-unknown"
+
+
+def merge_techapi_variants(base, other):
+    """Склеивает SKU одной модели, сохраняя все доступные конфигурации памяти."""
+    merged = dict(base)
+    for key in ("ramGb", "storageGb", "cameras"):
+        merged[key] = sorted(set((base.get(key) or []) + (other.get(key) or [])))
+    merged["sources"] = list(dict.fromkeys((base.get("sources") or []) + (other.get("sources") or [])))
+    for key, value in other.items():
+        if key in ("id", "name", "brand", "series", "ramGb", "storageGb", "cameras", "sources"):
+            continue
+        old = merged.get(key)
+        if old in (None, "", [], "Нет данных", 0, False) and value not in (None, "", [], "Нет данных", 0, False):
+            merged[key] = value
+    return merged
+
+
+def compatible_model_variants(a, b):
+    """Не объединяем одинаково названные модели с реально разным базовым железом."""
+    for key in ("soc", "resolution"):
+        x, y = a.get(key), b.get(key)
+        if x not in (None, "", "Нет данных") and y not in (None, "", "Нет данных") and str(x).casefold() != str(y).casefold():
+            return False
+    x, y = a.get("displayInches"), b.get("displayInches")
+    if x not in (None, 0) and y not in (None, 0) and abs(float(x) - float(y)) > 0.15:
+        return False
+    return True
+
+
+def canonicalize_external_device(device):
+    """Одинаковая идентичность для записей NanoReview и TechAPI."""
+    item = dict(device)
+    brand = str(item.get("brand") or "").strip()
+    brand_slug = re.sub(r"[^a-z0-9]+", "-", brand.lower()).strip("-")
+    name = canonical_model_name(item.get("name"), brand_slug)
+    if name:
+        item["name"] = name
+        item["id"] = canonical_device_id(brand_slug, name)
+    return item
+
 
 
 def get(d, *path):
@@ -199,13 +318,12 @@ def convert(rec, brand_slug, year, file_slug):
             h_mm = h_mm or float(m3.group(1)); w_mm = w_mm or float(m3.group(2)); thick = thick or float(m3.group(3))
 
     brand = name_of(rec.get("brand")) or pretty(brand_slug)
-    name = str(rec.get("name") or "").strip()
+    raw_name = str(rec.get("name") or "").strip()
+    name = canonical_model_name(raw_name, brand_slug)
     if not name or not brand:
         return None
 
-    slug = str(rec.get("slug") or file_slug)
-    if not slug.startswith(brand_slug + "-"):
-        slug = f"{brand_slug}-{slug}"
+    slug = canonical_device_id(brand_slug, name)
 
     cams, main_mp = cameras(rec)
     soc = name_of(rec.get("soc"))
@@ -378,8 +496,11 @@ def full_name(d):
 
 
 def nkey(d):
-    """Ключ для сопоставления одного телефона в разных источниках: бренд+название без знаков."""
-    return re.sub(r"[^a-z0-9]", "", full_name(d).lower())
+    """Ключ базовой модели: не зависит от памяти, цвета, SIM и регионального SKU."""
+    brand = str(d.get("brand") or "").strip()
+    brand_slug = re.sub(r"[^a-z0-9]+", "-", brand.lower()).strip("-")
+    name = canonical_model_name(d.get("name") or full_name(d), brand_slug)
+    return re.sub(r"[^a-z0-9]", "", (brand + " " + name).lower())
 
 
 def skey(name):
@@ -488,7 +609,7 @@ def main():
             while chunk := r.read(1 << 20):
                 f.write(chunk)
 
-    seen, skipped, total = {}, 0, 0
+    seen, identity_groups, skipped, total = {}, {}, 0, 0
     with zipfile.ZipFile(path) as z:
         for info in z.infolist():
             m = PATH_RE.search(info.filename)
@@ -507,7 +628,24 @@ def main():
             if dev is None:
                 skipped += 1
                 continue
-            seen.setdefault(dev["id"], dev)
+            base_id = dev["id"]
+            group_ids = identity_groups.setdefault(base_id, [])
+            match_id = next((candidate for candidate in group_ids
+                             if compatible_model_variants(seen[candidate], dev)), None)
+            if match_id:
+                seen[match_id] = merge_techapi_variants(seen[match_id], dev)
+            else:
+                if group_ids:
+                    # Одинаковое маркетинговое имя, но другое базовое железо — отдельная модельная версия.
+                    hardware = re.sub(r"[^a-z0-9]+", "-", str(dev.get("soc") or "unknown").lower()).strip("-")
+                    candidate = f"{base_id}-{hardware or 'variant'}"
+                    suffix = 2
+                    while candidate in seen:
+                        candidate = f"{base_id}-{hardware or 'variant'}-{suffix}"
+                        suffix += 1
+                    dev["id"] = candidate
+                seen[dev["id"]] = dev
+                group_ids.append(dev["id"])
 
     if SAMPLES:
         print("Образец названий полей у записей без толщины (для отладки): " + "; ".join(", ".join(x) for x in SAMPLES))
@@ -539,6 +677,7 @@ def main():
             for nd in nano_devices:
                 if str(nd.get("brand", "")).strip().lower() not in SUPPORTED_BRANDS:
                     continue
+                nd = canonicalize_external_device(nd)
                 cur = by_id.get(nd["id"]) or by_key.get(nkey(nd))
                 if cur is None:
                     devices.append(nd)
@@ -577,7 +716,8 @@ def main():
     if os.path.exists(manual_path):
         with open(manual_path, encoding="utf-8") as f:
             have = {d["id"] for d in devices}
-            extra = [d for d in json.load(f) if d.get("id") not in have and str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
+            extra = [canonicalize_external_device(d) for d in json.load(f) if str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
+            extra = [d for d in extra if d.get("id") not in have and nkey(d) not in {nkey(x) for x in devices}]
         devices = extra + devices
         print(f"Ручных дополнений: {len(extra)}")
     devices = [d for d in devices if str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
