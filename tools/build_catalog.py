@@ -498,7 +498,10 @@ def main():
             for d in devices:
                 by_key.setdefault(nkey(d), d)
             added = confirmed = conflicts = 0
-            for nd in nanoreview.collect():
+            nano_devices = nanoreview.collect()
+            if not nano_devices and os.environ.get("NANO_REQUIRED", "1") == "1":
+                raise RuntimeError("NanoReview не вернул ни одного смартфона; сборка остановлена, чтобы не выпустить каталог без основного источника.")
+            for nd in nano_devices:
                 cur = by_id.get(nd["id"]) or by_key.get(nkey(nd))
                 if cur is None:
                     devices.append(nd)
@@ -519,8 +522,10 @@ def main():
             devices.sort(key=lambda d: (-(d["year"] or 0), d["brand"], d["name"]))
             if MAX_DEVICES > 0:
                 devices = devices[:MAX_DEVICES]
-        except Exception as e:  # сбор данных NanoReview не должен ронять всю сборку
-            print(f"NanoReview пропущен из-за ошибки: {e}")
+        except Exception as e:
+            print(f"ОШИБКА NanoReview: {e}", file=sys.stderr)
+            if os.environ.get("NANO_REQUIRED", "1") == "1":
+                raise
 
     # Ручные дополнения: новинки, которых ещё нет в TechAPI. Файл tools/manual_devices.json — список устройств в формате приложения.
     manual_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_devices.json")
