@@ -143,12 +143,12 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
                         if (catalogItems.itemCount == 0 && catalogItems.loadState.refresh is androidx.paging.LoadState.Loading) {
-                            item { SkeletonList() }
+                            item { androidx.compose.material3.CircularProgressIndicator(Modifier.padding(24.dp)) }
                         }
                         if (catalogItems.loadState.refresh is androidx.paging.LoadState.Error) {
                             item {
                                 ErrorState(
-                                    catalogItems.loadState.refresh is androidx.paging.LoadState.Error.let { "Не удалось загрузить страницу каталога" } ?: "Ошибка",
+                                    "Не удалось загрузить страницу каталога",
                                     onRetry = { catalogItems.retry() }
                                 )
                             }
