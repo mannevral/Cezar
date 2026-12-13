@@ -78,6 +78,7 @@ import com.devicebase.ui.categoryLabel
 import com.devicebase.ui.openBrand
 import com.devicebase.ui.openChip
 import com.devicebase.ui.openDevice
+import kotlinx.coroutines.flow.flowOf
 
 fun shareText(context: android.content.Context, title: String, text: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -100,15 +101,18 @@ fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
 
 @Composable
 fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val deviceFlow = remember(id) { vm.observeDevice(id) }
+    val d by deviceFlow.collectAsStateWithLifecycle(initialValue = null)
+    val generationsFlow = remember(d?.brand, d?.series) {
+        if (d == null) flowOf(emptyList<Device>()) else vm.devicesBySeries(d.brand, d.series)
+    }
+    val generations by generationsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val pad = LocalPad.current
     val animate = LocalAnimations.current
-    val d = devices.firstOrNull { it.id == id }
-
     LaunchedEffect(id, d != null) { if (d != null) vm.markViewed(id) }
 
     if (d == null) {
@@ -126,10 +130,6 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     var note by rememberSaveable(id) { mutableStateOf("") }
     LaunchedEffect(u?.note) { if (note.isEmpty()) note = u?.note.orEmpty() }
     val inCompare = id in settings.compareIds
-    val generations = remember(devices, d) {
-        devices.filter { it.brand == d.brand && it.series == d.series }.sortedByDescending { it.year }
-    }
-
     Column(Modifier.fillMaxSize()) {
         BackTopBar(d.fullName, nav) {
             IconButton(onClick = { shareText(context, d.fullName, deviceCardText(d, ctx)) }) { Icon(Icons.Filled.Share, "Поделиться") }
