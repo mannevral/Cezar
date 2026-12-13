@@ -54,11 +54,13 @@ class DeviceRepository(
     /** Добавляет/обновляет устройства каталога. Данные пользователя при этом не затрагиваются. */
     suspend fun upsertDevices(devices: List<Device>) {
         if (devices.isEmpty()) return
-        // Any catalog mutation invalidates materialized ranking indexes.
-        deviceDao.clearRatings()
-        deviceDao.clearRatingStates()
-        devices.chunked(200).forEach { batch ->
-            deviceDao.upsertAll(batch.map { it.toEntity() })
+        ratingBuildMutex.withLock {
+            // Any catalog mutation invalidates materialized ranking indexes.
+            deviceDao.clearRatings()
+            deviceDao.clearRatingStates()
+            devices.chunked(200).forEach { batch ->
+                deviceDao.upsertAll(batch.map { it.toEntity() })
+            }
         }
     }
 
@@ -68,7 +70,7 @@ class DeviceRepository(
             config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, enablePlaceholders = false)
         ) {
             deviceDao.paging(
-                query = filter.query.trim(),
+                query = filter.query.trim().lowercase(),
                 brandsCsv = filter.brands.joinToString(","),
                 yearFrom = filter.yearFrom,
                 maxPrice = filter.maxPriceUsd,
