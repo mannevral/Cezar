@@ -53,6 +53,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # The branch may have received source commits while the long crawl was running.
+          # Rebase the generated catalog onto the latest branch without discarding it.
+          cp app/src/main/assets/catalog.json "$RUNNER_TEMP/catalog.json"
+          git fetch origin "${GITHUB_REF_NAME}"
+          git reset --hard "origin/${GITHUB_REF_NAME}"
+          cp "$RUNNER_TEMP/catalog.json" app/src/main/assets/catalog.json
           git add app/src/main/assets/catalog.json
           if git diff --cached --quiet; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
