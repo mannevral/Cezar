@@ -125,5 +125,89 @@ class CatalogBuilderTests(unittest.TestCase):
         self.assertIsNotNone(build_catalog.PATH_RE.search(path))
 
 
+    def test_storage_and_sim_skus_merge_into_one_phone_with_memory_options(self):
+        base = {
+            "id": "samsung-galaxy-s25-128gb",
+            "brand": "Samsung",
+            "name": "SM-S931B Galaxy S25 5G Global Dual SIM TD-LTE 128GB",
+            "year": 2025,
+            "soc": "Snapdragon 8 Elite",
+            "displayInches": 6.2,
+            "resolution": "2340x1080",
+            "batteryMah": 4000,
+            "weightG": 162,
+            "ramGb": [12],
+            "storageGb": [128],
+            "sources": ["TechAPI"],
+        }
+        second = dict(base)
+        second.update({
+            "id": "samsung-galaxy-s25-256gb",
+            "name": "Samsung SM-S931B Galaxy S25 5G 256GB (Samsung Paradigm)",
+            "storageGb": [256],
+            "sources": ["GSMArena"],
+        })
+        third = dict(base)
+        third.update({
+            "id": "samsung-galaxy-s25-dual-sim-512gb",
+            "name": "Galaxy S25 5G Dual SIM TD-LTE US 512GB",
+            "storageGb": [512],
+            "sources": ["NanoReview"],
+            "nrScore": 88,
+        })
+
+        merged, collapsed = build_catalog.merge_device_variants([base, second, third])
+
+        self.assertEqual(collapsed, 2)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["storageGb"], [128, 256, 512])
+        self.assertEqual(merged[0]["ramGb"], [12])
+        self.assertIn("NanoReview", merged[0]["sources"])
+        self.assertEqual(merged[0]["nrScore"], 88)
+
+    def test_plus_model_and_different_chipset_editions_stay_separate(self):
+        common = {
+            "brand": "Samsung",
+            "year": 2024,
+            "displayInches": 6.2,
+            "resolution": "2340x1080",
+            "batteryMah": 4000,
+            "weightG": 170,
+            "ramGb": [8],
+            "storageGb": [128],
+            "sources": ["TechAPI"],
+        }
+        regular = dict(common, id="s24-exynos", name="Galaxy S24 5G Global 128GB", soc="Exynos 2400")
+        snapdragon = dict(common, id="s24-snapdragon", name="SM-S921U Galaxy S24 5G UW US 128GB", soc="Snapdragon 8 Gen 3")
+        plus = dict(common, id="s24-plus", name="Galaxy S24+ 5G Global 128GB", soc="Exynos 2400")
+
+        merged, collapsed = build_catalog.merge_device_variants([regular, snapdragon, plus])
+
+        self.assertEqual(collapsed, 0)
+        self.assertEqual(len(merged), 3)
+
+    def test_colour_suffixes_merge_but_model_suffixes_do_not(self):
+        common = {
+            "brand": "Google",
+            "year": 2024,
+            "soc": "Tensor G4",
+            "displayInches": 6.3,
+            "resolution": "2424x1080",
+            "batteryMah": 4700,
+            "weightG": 198,
+            "ramGb": [12],
+            "storageGb": [128],
+            "sources": ["TechAPI"],
+        }
+        obsidian = dict(common, id="pixel-9-obsidian", name="Pixel 9 Obsidian")
+        hazel = dict(common, id="pixel-9-hazel", name="Pixel 9 Hazel", storageGb=[256])
+
+        merged, collapsed = build_catalog.merge_device_variants([obsidian, hazel])
+
+        self.assertEqual(collapsed, 1)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["storageGb"], [128, 256])
+
+
 if __name__ == "__main__":
     unittest.main()
