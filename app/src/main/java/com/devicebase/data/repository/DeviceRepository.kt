@@ -11,6 +11,7 @@ import com.devicebase.data.local.SavedComparisonEntity
 import com.devicebase.data.local.UserDao
 import com.devicebase.data.local.UserDataEntity
 import com.devicebase.domain.model.Device
+import com.devicebase.data.source.CatalogBrandPolicy
 import com.devicebase.domain.model.CatalogFilter
 import com.devicebase.domain.model.SortOption
 import com.devicebase.domain.usecase.RatingKind
@@ -56,7 +57,8 @@ class DeviceRepository(
 
     /** Добавляет/обновляет устройства каталога. Данные пользователя при этом не затрагиваются. */
     suspend fun upsertDevices(devices: List<Device>) {
-        if (devices.isEmpty()) return
+        val supported = devices.filter { CatalogBrandPolicy.isSupported(it.brand) }
+        if (supported.isEmpty()) return
         ratingBuildMutex.withLock {
             // Any catalog mutation invalidates materialized ranking indexes, but only
             // pay the DELETE cost once if an index actually exists.
@@ -64,7 +66,7 @@ class DeviceRepository(
                 deviceDao.clearRatings()
                 deviceDao.clearRatingStates()
             }
-            devices.chunked(200).forEach { batch ->
+            supported.chunked(200).forEach { batch ->
                 deviceDao.upsertAll(batch.map { it.toEntity() })
             }
         }
@@ -138,6 +140,15 @@ class DeviceRepository(
                 Device(id = row.id, brand = row.brand, name = row.name, year = row.year)
             }
         }
+
+    suspend fun pruneUnsupportedDevices(): Int {
+        val removed = deviceDao.deleteUnsupportedDevices()
+        if (removed > 0) {
+            deviceDao.clearRatings()
+            deviceDao.clearRatingStates()
+        }
+        return removed
+    }
 
     suspend fun brands(): List<String> = deviceDao.brands()
     suspend fun maxYear(): Int = deviceDao.maxYear()
