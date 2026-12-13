@@ -60,6 +60,21 @@ class ValidatorTest {
     }
 
     @Test
+    fun nonPhoneProductsAreRejectedFromCatalog() {
+        val watch = testDevice("watch").copy(name = "Galaxy Watch 8")
+        val tablet = testDevice("tablet").copy(name = "iPad Pro")
+        val camera = testDevice("camera").copy(name = "Sony Alpha Camera")
+        assertTrue(Validator.validate(watch, currentYear = 2026).any { it.contains("не смартфон") })
+        assertTrue(Validator.validate(tablet, currentYear = 2026).any { it.contains("не смартфон") })
+        assertTrue(Validator.validate(camera, currentYear = 2026).any { it.contains("не смартфон") })
+    }
+
+    @Test
+    fun unknownReleaseYearIsAllowed() {
+        assertTrue(Validator.validate(testDevice("unknown-year").copy(year = 0), currentYear = 2026).isEmpty())
+    }
+
+    @Test
     fun absurdValuesAreRejected() {
         val bad = testDevice("bad", battery = 90000, refresh = 5, weight = 5, year = 1990)
         val problems = Validator.validate(bad, currentYear = 2026)
@@ -107,6 +122,23 @@ class MergerTest {
         assertTrue(result.conflicts.isEmpty())
     }
 
+    @Test
+    fun remotePricesAndPriceHistoryAreMergedIntoExistingDevices() {
+        val sparse = testDevice("a").copy(series = "", priceEur = null, priceMedianEur = null, priceOffers = null, priceUpdatedAt = null, priceHistory = emptyMap())
+        val remote = testDevice("a").copy(
+            series = "iPhone", priceEur = 599, priceMedianEur = 649, priceOffers = 12,
+            priceUpdatedAt = "2026-12-12", priceHistory = mapOf("2026-12-12" to 649)
+        )
+        val merged = CatalogMerger.merge(
+            listOf(SourceResult(local, listOf(sparse)), SourceResult(aggregator, listOf(remote)))
+        ).devices.single()
+        assertEquals("iPhone", merged.series)
+        assertEquals(599, merged.priceEur)
+        assertEquals(649, merged.priceMedianEur)
+        assertEquals(12, merged.priceOffers)
+        assertEquals("2026-12-12", merged.priceUpdatedAt)
+        assertEquals(649, merged.priceHistory["2026-12-12"])
+    }
     @Test
     fun devicesFromDifferentSourcesAreAllKept() {
         val result = CatalogMerger.merge(
