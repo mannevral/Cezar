@@ -64,14 +64,16 @@ jobs:
           assert len(devices) >= 40, f"Unexpectedly small catalog: {len(devices)}"
           assert len({d.get("id") for d in devices}) == len(devices), "Duplicate device IDs"
           assert all(d.get("brand") and d.get("name") for d in devices), "Device without identity"
-          assert any("NanoReview" in " ".join(d.get("sources", [])) for d in devices), "No NanoReview records"
+          nano_count = sum("NanoReview" in " ".join(d.get("sources", [])) for d in devices)
+          assert nano_count >= 30, f"Too few NanoReview-backed phones: {nano_count}"
+          assert len(socs) > 26, f"Processor list did not grow beyond the seed: {len(socs)}"
           bad_years = [d for d in devices if d.get("year", 0) > 2027]
           assert not bad_years, f"Implausible future years: {[d.get('name') for d in bad_years[:10]]}"
           iphone11 = [d for d in devices if "iphone 11" in (d.get("name", "") + " " + d.get("brand", "")).lower()]
           if iphone11:
               assert all(d.get("year") == 2019 for d in iphone11), f"Incorrect iPhone 11 year: {iphone11}"
           print(f"Validated {len(devices)} smartphones and {len(socs)} SoCs")
-          print(f"NanoReview-backed devices: {sum('NanoReview' in ' '.join(d.get('sources', [])) for d in devices)}")
+          print(f"NanoReview-backed devices: {nano_count}")
           PY
 
       - name: Commit refreshed embedded catalog
