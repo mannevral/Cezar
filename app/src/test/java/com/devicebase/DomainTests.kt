@@ -1,6 +1,8 @@
 package com.devicebase
 
 import com.devicebase.domain.usecase.Category
+import com.devicebase.domain.usecase.FactCheckEngine
+import com.devicebase.domain.usecase.FactCheckLevel
 import com.devicebase.domain.usecase.ComparisonEngine
 import com.devicebase.domain.usecase.Focus
 import com.devicebase.domain.usecase.FinderCriteria
@@ -223,5 +225,40 @@ class FinderTest {
             listOf(enduring), FinderCriteria(minInches = 5.0, maxInches = 6.0), testScoring
         )
         assertTrue(result.single().unmet.any { it.contains("Диагональ") })
+    }
+}
+
+class FactCheckEngineTest {
+    @Test
+    fun cameraScoreWithoutIndependentLabEvidenceIsFlaggedButNotRewritten() {
+        val device = testDevice("apple").copy(
+            brand = "Apple",
+            nrCamera = 98,
+            sources = listOf("NanoReview (онлайн)"),
+            fieldSources = mapOf("nrCamera" to "nanoreview-online")
+        )
+        val report = FactCheckEngine.analyze(device)
+        assertEquals(FactCheckLevel.LOW, report.cameraEvidenceLevel)
+        assertTrue(report.cameraNote.contains("не подтверждена"))
+        assertEquals(98, device.nrCamera)
+    }
+
+    @Test
+    fun brandNameDoesNotChangeFactCheckConfidence() {
+        val sources = listOf("NanoReview (онлайн)", "GSMArena (онлайн)", "Kimovil (онлайн)")
+        val apple = testDevice("a").copy(brand = "Apple", sources = sources, fieldSources = mapOf("soc" to "nanoreview-online"))
+        val android = testDevice("b").copy(brand = "Xiaomi", sources = sources, fieldSources = mapOf("soc" to "nanoreview-online"))
+        assertEquals(FactCheckEngine.analyze(apple).confidence, FactCheckEngine.analyze(android).confidence)
+    }
+
+    @Test
+    fun conflictingSourcesLowerConfidence() {
+        val base = testDevice("base").copy(
+            sources = listOf("NanoReview (онлайн)", "GSMArena (онлайн)"),
+            fieldSources = mapOf("soc" to "nanoreview-online"),
+            verification = null
+        )
+        val conflict = base.copy(verification = "conflict", verifyNote = "Различаются значения.")
+        assertTrue(FactCheckEngine.analyze(conflict).confidence < FactCheckEngine.analyze(base).confidence)
     }
 }
