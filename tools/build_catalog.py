@@ -444,6 +444,32 @@ def apply_soc_benchmarks(devices, rows):
     return out
 
 
+def merge_soc_catalog(base, extra):
+    """Keep the curated CPU/GPU/process-node data while adding the complete NanoReview ranking."""
+    by_key = {}
+    for item in list(base or []) + list(extra or []):
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        key = skey(item["name"])
+        if not key:
+            continue
+        old = by_key.get(key)
+        if old is None:
+            by_key[key] = dict(item)
+            continue
+        merged = dict(old)
+        for field in ("vendor", "nm", "cores", "cpu", "gpu", "year", "classIndex"):
+            value = item.get(field)
+            if value in (None, 0, "", "Нет данных", "Другой"):
+                continue
+            merged[field] = value
+        notes = [x for x in (old.get("note"), item.get("note")) if x]
+        if notes:
+            merged["note"] = " · ".join(dict.fromkeys(notes))
+        by_key[key] = merged
+    return sorted(by_key.values(), key=lambda s: (-int(s.get("classIndex") or 0), s.get("vendor", ""), s.get("name", "")))
+
+
 def main():
     path = os.environ.get("TECHAPI_ZIP")
     if not path:
@@ -520,6 +546,14 @@ def main():
                 cur.update(merged)
             print(f"NanoReview: добавлено новых устройств {added}; сверено совпало {confirmed}, расходится {conflicts}")
             socs_out = apply_soc_benchmarks(devices, nanoreview.collect_socs())
+            app_out_for_socs = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
+            try:
+                if os.path.exists(app_out_for_socs):
+                    with open(app_out_for_socs, encoding="utf-8") as old_file:
+                        old_catalog = json.load(old_file)
+                    socs_out = merge_soc_catalog(old_catalog.get("socs", []), socs_out)
+            except Exception as e:
+                print(f"Не удалось сохранить прежние подробности SoC: {e}")
             devices.sort(key=lambda d: (-(d["year"] or 0), d["brand"], d["name"]))
             if MAX_DEVICES > 0:
                 devices = devices[:MAX_DEVICES]
