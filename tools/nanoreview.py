@@ -369,30 +369,33 @@ def collect(log=print):
 
 
 def parse_soc_rows(page):
-    """Таблица рейтинга процессоров NanoReview -> список словарей. Разбор по тексту строк, а не по вёрстке."""
+    """Parse every processor row, including chips whose benchmark columns are incomplete."""
     out = []
     for row in re.split(r"(?i)<tr\b", page)[1:]:
-        m = re.search(r'(?is)href="[^"]*/soc/([a-z0-9\-]+)"[^>]*>(.*?)</a>', row)
+        m = re.search(r'(?is)href=["\'][^"\']*/soc/([a-z0-9\-]+)["\'][^>]*>(.*?)</a>', row)
         if not m:
             continue
         name_lines = [x for x in to_text(m.group(2)).split("\n") if x]
         if not name_lines:
             continue
         name = re.sub(r"\s*\((?:Gen\s*\d+)\)", "", name_lines[0]).strip()
+        if len(name) < 3:
+            continue
         rest = to_text(row[m.end():])
         rest = re.sub(r"(?<=\d),(?=\d{3})", "", rest)
         flat = " ".join(rest.split("\n"))
-        antutu = first(r"\b(\d{6,7})\b", flat)
+        antutu = first(r"\b(\d{5,8})\b", flat)
         gb = first(r"\b(\d{3,4})\s*/\s*(\d{3,5})\b", flat)
-        if not antutu or not gb:
-            continue
-        before = flat[:antutu.start()]
-        rating = first(r"\b(\d{2,3})\b", before)
+        rating = first(r"\b(\d{2,3})\b", flat[:antutu.start()] if antutu else flat)
         cores = first(r"\b(\d{1,2})\s*\(([\d+]+)\)", flat)
-        rec = {"slug": m.group(1), "name": name, "antutu": int(antutu.group(1)),
-               "gbSingle": int(gb.group(1)), "gbMulti": int(gb.group(2)),
-               "rating": int(rating.group(1)) if rating and int(rating.group(1)) <= 100 else None,
-               "cores": int(cores.group(1)) if cores else 0}
+        rec = {
+            "slug": m.group(1), "name": name,
+            "antutu": int(antutu.group(1)) if antutu else 0,
+            "gbSingle": int(gb.group(1)) if gb else 0,
+            "gbMulti": int(gb.group(2)) if gb else 0,
+            "rating": int(rating.group(1)) if rating and int(rating.group(1)) <= 100 else None,
+            "cores": int(cores.group(1)) if cores else 0,
+        }
         out.append(rec)
     return out
 
