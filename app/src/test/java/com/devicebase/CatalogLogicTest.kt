@@ -70,8 +70,18 @@ class CatalogLogicTest {
     }
 
     @Test
-    fun sortByPerformanceUsesSocClass() {
-        assertEquals(listOf("b", "d", "a", "c"), ids(CatalogFilter(), SortOption.PERFORMANCE))
+    fun sortByPerformanceUsesPublishedDeviceScoresAndKeepsUnknownLast() {
+        val measured = devices.map { d ->
+            when (d.id) {
+                "b" -> d.copy(benchmarks = mapOf("nanoReviewPerformance" to "90"))
+                "a" -> d.copy(benchmarks = mapOf("nanoReviewPerformance" to "30"))
+                else -> d
+            }
+        }
+        assertEquals(
+            listOf("b", "a", "c", "d"),
+            CatalogLogic.apply(measured, CatalogFilter(), SortOption.PERFORMANCE, testScoring, testSocs).map { it.id }
+        )
     }
 
     @Test
