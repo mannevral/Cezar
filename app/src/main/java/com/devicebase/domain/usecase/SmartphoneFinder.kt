@@ -119,7 +119,7 @@ object SmartphoneFinder {
             val weight = (criteria.weights[focus] ?: 0f).toDouble()
             return weight * weight
         }
-        val totalWeight = Focus.values().sumOf(::w2)
+        val totalWeight = Focus.values().sumOf { w2(it) }
         val best = java.util.PriorityQueue<FinderResult>(compareBy { it.score })
         offset = 0
         while (offset < totalRows) {
