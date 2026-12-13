@@ -48,6 +48,7 @@ class SettingsRepository(private val context: Context) {
         val compare = stringPreferencesKey("compare_ids")
         val history = stringPreferencesKey("search_history")
         val seedVersion = intPreferencesKey("seed_version")
+        val catalogIndexVersion = intPreferencesKey("catalog_index_version")
         val lastSync = androidx.datastore.preferences.core.longPreferencesKey("last_sync")
     }
 
@@ -73,6 +74,8 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun seedVersion(): Int = context.dataStore.data.first()[K.seedVersion] ?: 0
+    suspend fun catalogIndexVersion(): Int = context.dataStore.data.first()[K.catalogIndexVersion] ?: 0
+    suspend fun setCatalogIndexVersion(v: Int) = edit { it[K.catalogIndexVersion] = v }
     suspend fun setLastSync(v: Long) = edit { it[K.lastSync] = v }
     suspend fun setSeedVersion(v: Int) = edit { it[K.seedVersion] = v }
     suspend fun setTheme(v: ThemeMode) = edit { it[K.theme] = v.name }
