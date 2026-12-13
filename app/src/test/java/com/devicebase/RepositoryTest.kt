@@ -143,9 +143,9 @@ class RepositoryTest {
     fun staleCatalogVariantsAreRemovedButOtherSourcesRemain() = runBlocking {
         val r = repo()
         r.upsertDevices(listOf(
-            testDevice("samsung-s25-128", brand = "Samsung", name = "Galaxy S25", sources = listOf("TechAPI")),
-            testDevice("samsung-s25-256", brand = "Samsung", name = "Galaxy S25", sources = listOf("NanoReview")),
-            testDevice("pixel-online", brand = "Google", name = "Pixel online", sources = listOf("GSMArena"))
+            testDevice("samsung-s25-128", brand = "Samsung", name = "Galaxy S25").copy(sources = listOf("TechAPI")),
+            testDevice("samsung-s25-256", brand = "Samsung", name = "Galaxy S25").copy(sources = listOf("NanoReview")),
+            testDevice("pixel-online", brand = "Google", name = "Pixel online").copy(sources = listOf("GSMArena"))
         ))
         val removed = r.pruneStaleCatalogDevices(setOf("samsung-s25-256"))
         assertEquals(1, removed)
