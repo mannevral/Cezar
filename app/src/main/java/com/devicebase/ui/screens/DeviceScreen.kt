@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.usecase.Category
+import com.devicebase.domain.usecase.FactCheckEngine
 import com.devicebase.domain.usecase.ScorePart
 import com.devicebase.domain.usecase.Scoring
 import com.devicebase.domain.usecase.NO_DATA
@@ -221,6 +222,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
             }
 
             item { ScoreBreakdownCard(d, scoring) }
+            item { FactCheckCard(d) }
 
             val categories: List<Category?> = listOf(null) + Category.values().toList()
             items(categories, key = { categoryLabel(it) }) { c ->
@@ -512,6 +514,43 @@ private fun SourcesCard(d: Device) {
     }
 }
 
+
+@Composable
+private fun FactCheckCard(d: Device) {
+    val report = FactCheckEngine.analyze(d)
+    val pad = LocalPad.current
+    val levelColor = when (report.level) {
+        com.devicebase.domain.usecase.FactCheckLevel.HIGH -> MaterialTheme.colorScheme.primary
+        com.devicebase.domain.usecase.FactCheckLevel.MEDIUM -> MaterialTheme.colorScheme.tertiary
+        com.devicebase.domain.usecase.FactCheckLevel.LOW -> MaterialTheme.colorScheme.error
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Фактчекинг Cezar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Достоверность данных: ", style = MaterialTheme.typography.bodyMedium)
+                Text("${report.level.label} · ${report.confidence}/100", color = levelColor, fontWeight = FontWeight.SemiBold)
+            }
+            if (report.independentSources.isNotEmpty()) {
+                Text("Распознанные источники: ${report.independentSources.joinToString()}", style = MaterialTheme.typography.bodySmall)
+            }
+            report.findings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Проверка камеры: ${report.cameraEvidenceLevel.label}", style = MaterialTheme.typography.labelLarge)
+            Text(report.cameraNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Важно: достоверность не изменяет оценку смартфона. Балл корректируется только при наличии сопоставимых независимых измерений.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 @Composable
 private fun VerifyCard(d: Device) {
