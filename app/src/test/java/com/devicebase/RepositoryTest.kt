@@ -50,6 +50,7 @@ private class FakeDeviceDao : DeviceDao {
     override suspend fun maxYear(): Int = state.value.maxOfOrNull { it.year } ?: 0
     override suspend fun pageAll(offset: Int, limit: Int): List<DeviceEntity> = state.value.sortedBy { it.id }.drop(offset).take(limit)
     override suspend fun ratingCacheState(kind: String): RatingCacheStateEntity? = null
+    override suspend fun hasRatingCache(): Boolean = false
     override suspend fun clearRatings() {}
     override suspend fun clearRatingStates() {}
     override suspend fun clearRatingsForKind(kind: String) {}
