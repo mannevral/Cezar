@@ -52,6 +52,8 @@ enum class RatingKind(val label: String, val unit: String) {
  */
 class Scoring(private val socs: Map<String, Soc>) {
 
+    private companion object { const val MIN_OVERALL_CATEGORIES = 4 }
+
     /** Stable across app launches; used to validate persisted rating indexes. */
     fun cacheKey(): Int = socs.hashCode()
 
@@ -82,7 +84,7 @@ class Scoring(private val socs: Map<String, Soc>) {
         return ip.filter { it.isDigit() }.take(2).toDoubleOrNull()
     }
 
-    private class Cached(val device: Device, val scores: DoubleArray, val overall: Double)
+    private class Cached(val device: Device, val scores: DoubleArray, val overall: Double, val knownCategories: Int)
 
     // Кэш посчитанных оценок: тысячи устройств сортируются и показываются много раз, считать каждый раз незачем.
     // Запись актуальна, пока в списке тот же самый объект устройства (проверка по ссылке).
@@ -100,7 +102,8 @@ class Scoring(private val socs: Map<String, Soc>) {
             val v = arr[c.ordinal]
             if (!v.isNaN()) { sum += v * c.weight; w += c.weight }
         }
-        val fresh = Cached(d, arr, if (w == 0.0) 0.0 else sum / w)
+        val known = arr.count { !it.isNaN() }
+        val fresh = Cached(d, arr, if (w == 0.0) 0.0 else sum / w, known)
         cache[d.id] = fresh
         return fresh
     }
@@ -206,7 +209,12 @@ class Scoring(private val socs: Map<String, Soc>) {
         }
     }
 
-    fun overall(d: Device): Double = cached(d).overall
+    /** An overall ranking needs meaningful coverage; one known category must never create a 100/100 flagship. */
+    fun hasOverallCoverage(d: Device): Boolean = cached(d).knownCategories >= MIN_OVERALL_CATEGORIES
+
+    fun overall(d: Device): Double = cached(d).let {
+        if (it.knownCategories >= MIN_OVERALL_CATEGORIES) it.overall else 0.0
+    }
 
     fun compactness(d: Device): Double = weightedScore(buildList {
         if (d.weightG > 0) add(frac(230.0 - d.weightG, 100.0) to 50.0)
@@ -220,11 +228,12 @@ class Scoring(private val socs: Map<String, Soc>) {
     fun value(d: Device): Double? {
         val p = d.launchPriceUsd ?: return null
         if (p <= 0) return null
+        if (!hasOverallCoverage(d)) return null
         return overall(d) / p * 100
     }
 
     fun rating(d: Device, kind: RatingKind): Double? = when (kind) {
-        RatingKind.OVERALL -> overall(d)
+        RatingKind.OVERALL -> overall(d).takeIf { hasOverallCoverage(d) }
         RatingKind.PERFORMANCE -> score(d, Category.PERFORMANCE)
         RatingKind.GAMING -> gaming(d)
         RatingKind.CAMERA -> score(d, Category.CAMERA)
