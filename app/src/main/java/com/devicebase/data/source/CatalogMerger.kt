@@ -27,6 +27,7 @@ object CatalogMerger {
 
     private val fields = listOf(
         Field("year", { it.year }, { d, v -> d.copy(year = v as Int) }),
+        Field("launchPriceUsd", { it.launchPriceUsd }, { d, v -> d.copy(launchPriceUsd = v as Int) }),
         Field("soc", { it.soc }, { d, v -> d.copy(soc = v as String) }),
         Field("displayInches", { it.displayInches }, { d, v -> d.copy(displayInches = v as Double) }),
         Field("resolution", { it.resolution }, { d, v -> d.copy(resolution = v as String) }),
