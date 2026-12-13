@@ -124,12 +124,14 @@ class NanoReviewDeviceSource {
     }
 
     private fun slugFor(device: Device): String {
-        val clean = (device.brand + " " + device.name)
-            .lowercase(Locale.ROOT)
+        val canonicalId = device.id.lowercase(Locale.ROOT)
+            .replace(Regex("[^a-z0-9-]+"), "-").trim('-')
+        if (canonicalId.isNotBlank()) return canonicalId
+        val name = device.name.removePrefix(device.brand).trim()
+        return (device.brand + " " + name).lowercase(Locale.ROOT)
             .replace("&", " ")
             .replace(Regex("[^a-z0-9]+"), "-")
             .trim('-')
-        return clean
     }
 
     private fun norm(value: String): String = value.lowercase(Locale.ROOT)
