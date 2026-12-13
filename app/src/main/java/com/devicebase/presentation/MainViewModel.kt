@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.devicebase.data.local.AppDatabase
 import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
+import com.devicebase.data.remote.NanoReviewDeviceSource
 import com.devicebase.data.remote.SeedLoader
 import com.devicebase.data.remote.StreamCatalogMeta
 import com.devicebase.data.remote.StreamingCatalogReader
@@ -59,6 +60,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface LoadStatus {
     data object Loading : LoadStatus
@@ -84,6 +86,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val repo = DeviceRepository(db.deviceDao(), db.userDao(), db.comparisonDao(), json)
     private val settingsRepo = SettingsRepository(app)
     private val remote = HttpCatalogSource(json)
+    private val nanoReviewDetails = NanoReviewDeviceSource()
+    private val enrichmentAttempts = ConcurrentHashMap<String, Long>()
     private val rateLimiter = RateLimiter(2_000)
 
     val settings: StateFlow<AppSettings> =
@@ -248,6 +252,46 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         flow { emit(repo.brandDeviceCount(brand)) }.flowOn(Dispatchers.IO)
 
     fun observeDevice(id: String): Flow<Device?> = repo.observeDevice(id)
+
+    /**
+     * Load missing specifications when a detail page or comparison is opened.
+     * The result is merged into Room, so every screen observes the same updated
+     * device and subsequent visits work offline. A per-device cooldown prevents
+     * repeated requests and protects NanoReview from request bursts.
+     */
+    fun enrichDevice(id: String) {
+        val now = System.currentTimeMillis()
+        val previous = enrichmentAttempts[id] ?: 0L
+        if (now - previous < 6 * 60 * 60 * 1000L) return
+        enrichmentAttempts[id] = now
+        viewModelScope.launch {
+            try {
+                val current = withContext(Dispatchers.IO) { repo.findDevices(listOf(id)).firstOrNull() }
+                    ?: return@launch
+                val normalized = Normalizer.normalize(current)
+                val enriched = nanoReviewDetails.fetch(normalized) ?: return@launch
+                val meta = StreamCatalogMeta(
+                    source = "NanoReview",
+                    sourceId = "nanoreview-online",
+                    sourceName = "NanoReview (онлайн)",
+                    sourceKind = SourceKind.AGGREGATOR.name,
+                    updatedAt = LocalDate.now().toString()
+                )
+                CatalogIngestor.ingestBatch(
+                    listOf(enriched), meta, SourceKind.AGGREGATOR,
+                    "NanoReview (онлайн)", repo
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Не удалось загрузить характеристики NanoReview для $id", e)
+            }
+        }
+    }
+
+    fun enrichDevices(ids: List<String>) {
+        ids.distinct().forEach(::enrichDevice)
+    }
 
     fun devicesBySeries(brand: String, series: String): Flow<List<Device>> =
         flow { emit(repo.devicesBySeries(brand, series, 20)) }.flowOn(Dispatchers.IO)
