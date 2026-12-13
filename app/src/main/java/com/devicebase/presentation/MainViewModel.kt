@@ -210,6 +210,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 var shouldSeed = false
                 var seedVersion = 1
+                val seededDeviceIds = HashSet<String>()
                 val cached = withContext(Dispatchers.IO) { loadCachedSocs() }
                 withContext(Dispatchers.IO) {
                     getApplication<Application>().assets.open("catalog.json").use { input ->
@@ -221,13 +222,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version || settingsRepo.catalogIndexVersion() < 2
                             },
                             shouldReadDevices = { shouldSeed },
-                            onDevices = { batch -> if (shouldSeed) repo.upsertDevices(batch) },
+                            onDevices = { batch ->
+                                if (shouldSeed) {
+                                    seededDeviceIds.addAll(batch.map { it.id })
+                                    repo.upsertDevices(batch)
+                                }
+                            },
                             onSocs = { batch -> _socs.value = mergeSocs(_socs.value, batch) }
                         )
                     }
                 }
                 _socs.value = withContext(Dispatchers.Default) { mergeSocs(_socs.value, cached) }
                 if (shouldSeed) {
+                    val removedOldCatalogRows = repo.pruneStaleCatalogDevices(seededDeviceIds)
                     settingsRepo.setSeedVersion(seedVersion)
                     settingsRepo.setCatalogIndexVersion(2)
                 }
