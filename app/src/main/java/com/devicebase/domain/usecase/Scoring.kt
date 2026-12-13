@@ -149,8 +149,8 @@ class Scoring(private val socs: Map<String, Soc>) {
         }
         Category.BATTERY -> d.batteryMah.takeIf { it > 0 }?.let { frac(it.toDouble(), 6000.0) * 100 }
         Category.CHARGING -> weightedScore(buildList {
-            d.wiredW?.let { add(frac(it, 100.0) to 75.0) }
-            d.wirelessW?.let { add(frac(it, 50.0) to 25.0) }
+            d.wiredW?.takeIf { it > 0.0 }?.let { add(frac(it, 100.0) to 75.0) }
+            d.wirelessW?.takeIf { it > 0.0 }?.let { add(frac(it, 50.0) to 25.0) }
         })
         Category.MEMORY -> {
             val parts = buildList {
