@@ -103,10 +103,10 @@ interface DeviceDao {
 
     @Query("""
         DELETE FROM devices
-        WHERE brand NOT IN (
-            'Apple','Samsung','Google','OnePlus','Xiaomi','Redmi','POCO','Nothing',
-            'OPPO','Vivo','Realme','iQOO','Motorola','Sony','ASUS','Huawei','Honor',
-            'ZTE','Nubia','Tecno','Infinix','Meizu','Fairphone','Sharp','TCL','Lenovo'
+        WHERE lower(brand) NOT IN (
+            'apple','samsung','google','oneplus','xiaomi','redmi','poco','nothing',
+            'oppo','vivo','realme','iqoo','motorola','sony','asus','huawei','honor',
+            'zte','nubia','tecno','infinix','meizu','fairphone','sharp','tcl','lenovo'
         )
     """)
     suspend fun deleteUnsupportedDevices(): Int
