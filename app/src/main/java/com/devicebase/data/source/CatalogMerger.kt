@@ -133,7 +133,7 @@ object CatalogMerger {
             }
         }
         val updated = listOfNotNull(device.updatedAt, other.updatedAt).maxOrNull()
-        val notes = listOfNotNull(device.notes, other.notes).distinct().joinToString(" · ").ifBlank { null }
+        val notes = listOfNotNull(device.notes, other.notes).distinct().joinToString(" · ").takeIf { it.isNotBlank() }
         return device.copy(
             sources = (device.sources + other.sources + source.title).distinct(),
             updatedAt = updated,
