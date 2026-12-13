@@ -26,7 +26,9 @@ import urllib.robotparser
 BASE = "https://nanoreview.net"
 UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 DELAY = float(os.environ.get("NANO_DELAY", "1.5"))
-PER_BRAND = int(os.environ.get("NANO_PER_BRAND", "120"))
+PER_BRAND = int(os.environ.get("NANO_PER_BRAND", "0"))
+MAX_DEVICES = int(os.environ.get("NANO_MAX_DEVICES", "0"))
+MAX_SOC_PAGES = int(os.environ.get("NANO_SOC_MAX_PAGES", "0"))
 BRANDS = [b.strip() for b in os.environ.get(
     "NANO_BRANDS",
     "apple,samsung,google,xiaomi,redmi,poco,oneplus,vivo,iqoo,oppo,realme,honor,huawei,motorola,nothing,"
@@ -67,87 +69,117 @@ def first(pattern, text, flags=re.I):
 
 
 def parse_phone(text, brand_slug, slug):
-    """Текст страницы -> словарь устройства в формате приложения или None."""
+    """Parse a NanoReview smartphone page. Missing individual specs never reject a phone."""
     def f(pattern, group=1):
         m = first(pattern, text)
         return m.group(group) if m else None
 
-    size = f(r"(\d\.\d{1,2})\s*[\"”″]")
+    size = f(r"(\d{1,2}(?:\.\d{1,2})?)\s*(?:inches|inch|[\"”″])")
+    if not size:
+        size = f(r"(?:screen size|display size|diagonal)[^\d]{0,20}(\d{1,2}(?:\.\d{1,2})?)")
     res = first(r"(\d{3,4})\s*[x×]\s*(\d{3,4})", text)
-    hz = f(r"refresh rate[^0-9]{0,25}(\d{2,3})\s*Hz")
+    hz = f(r"(?:refresh rate|refresh)[^\d]{0,35}(\d{2,3})\s*Hz")
     mah = f(r"(\d{4,5})\s*mAh")
-    weight = f(r"weight[^0-9]{0,15}(\d{2,3}(?:\.\d+)?)\s*(?:g|grams)\b")
+    weight = f(r"(?:weight|mass)[^\d]{0,25}(\d{2,3}(?:\.\d+)?)\s*(?:g|grams)\b")
     dims = first(r"(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{1,2}(?:\.\d+)?)\s*mm", text)
-    missing = [n for n, v in (("size", size), ("resolution", res), ("battery", mah), ("weight", weight)) if not v]
-    year = f(r"(?:announced|released?|release date)[^\n]{0,60}?(20[012]\d)") or f(r"\b(20[12]\d)\b")
-    if not year:
-        missing.append("year")
-    if missing:
-        for n in missing:
-            MISSING[n] = MISSING.get(n, 0) + 1
-        if not SAMPLE:
-            SAMPLE.append(f"{slug}: не найдено {missing}; начало текста страницы: " + text[:700].replace("\n", " | "))
-        return None
-    height = width = t = None
+
+    # Only use a year tied to a release/announcement label. Never grab an arbitrary
+    # year mentioned in a review paragraph or page footer.
+    year = f(r"(?:announced|release date|released|launch date|availability|first available|market release|on sale)[^\n]{0,90}?(20\d{2})")
+    year_num = int(year) if year else 0
+    if year_num and year_num > time.gmtime().tm_year + 1:
+        year_num = 0
+
+    height = width = thickness = None
     if dims:
-        h, w, t = (float(dims.group(i)) for i in (1, 2, 3))
+        h, w, thickness = (float(dims.group(i)) for i in (1, 2, 3))
         height, width = max(h, w), min(h, w)
-    a, b = int(res.group(1)), int(res.group(2))
+    a, b = (int(res.group(1)), int(res.group(2))) if res else (0, 0)
 
-    title = first(r"^(.{2,60}?)(?:\s+(?:specs|specifications|review)\b.*)?$", text.split("\n", 1)[0])
-    name = (title.group(1) if title else slug.replace("-", " ").title()).strip()
-    brand = BRAND_NAMES.get(brand_slug) or brand_slug.capitalize()
+    first_line = text.split("\n", 1)[0].strip() if text else ""
+    title = re.sub(r"\s+(?:specs|specifications|review)\b.*$", "", first_line, flags=re.I)
+    title = re.sub(r"^(?:specifications|review)\s+(?:of\s+)?", "", title, flags=re.I)
+    name = title if 2 <= len(title) <= 80 and not re.search(r"NanoReview|Home|Smartphones", title, re.I) else slug.replace("-", " ").title()
+    brand = BRAND_NAMES.get(brand_slug) or brand_slug.replace("-", " ").title()
 
+    # RAM and storage are independent: do not require a complete "8/256 GB" pair.
     rams, stores = set(), set()
-    for r, s in re.findall(r"\b(\d{1,2})\s*/\s*(\d{2,4})\s*GB\b", text):
+    for r, s in re.findall(r"\b(\d{1,2})\s*/\s*(\d{2,4})\s*GB\b", text, re.I):
         rams.add(int(r)); stores.add(int(s))
-    for s in re.findall(r"\b(\d)\s*TB\b", text):
-        stores.add(int(s) * 1024)
+    for value in re.findall(r"\b(\d{1,2})\s*GB\s*(?:RAM|LPDDR\d)", text, re.I):
+        rams.add(int(value))
+    for value in re.findall(r"\b(?:RAM|Memory)\s*[:\-]?\s*(\d{1,2})\s*GB\b", text, re.I):
+        rams.add(int(value))
+    for value in re.findall(r"\b(\d{2,4})\s*GB\s*(?:UFS|eMMC|storage|ROM|internal storage)\b", text, re.I):
+        stores.add(int(value))
+    for value in re.findall(r"\b(?:storage|ROM|internal storage)\s*[:\-]?\s*(\d{2,4})\s*GB\b", text, re.I):
+        stores.add(int(value))
+    for value in re.findall(r"\b(\d)\s*TB\b", text, re.I):
+        stores.add(int(value) * 1024)
 
     cams = []
-    labels = [("Основная", r"(?:standard|main|wide)"), ("Ультраширокая", r"ultra-?\s?wide"), ("Телефото", r"(?:telephoto|periscope)")]
-    for label, pat in labels:
-        m = first(pat + r"[^\n]{0,30}?(\d{2,3})\s*MP", text)
+    camera_patterns = [
+        ("Основная", r"(?:main|primary|wide|standard) camera"),
+        ("Ультраширокая", r"(?:ultra[\s-]?wide|ultrawide)"),
+        ("Телефото", r"telephoto"),
+        ("Перископ", r"periscope"),
+        ("Макро", r"macro camera"),
+    ]
+    for label, pat in camera_patterns:
+        m = first(pat + r"[^\n]{0,90}?(\d{2,3})\s*MP", text)
         if m:
             cams.append(f"{label} {int(m.group(1))} МП")
-    main_mp = int(first(r"(?:standard|main|wide)[^\n]{0,30}?(\d{2,3})\s*MP", text).group(1)) if first(r"(?:standard|main|wide)[^\n]{0,30}?(\d{2,3})\s*MP", text) else None
+    main_match = first(r"(?:main|primary|wide|standard) camera[^\n]{0,90}?(\d{2,3})\s*MP", text)
+    if not main_match:
+        main_match = first(r"(?:rear camera|main camera)[^\n]{0,90}?(\d{2,3})\s*MP", text)
+    main_mp = int(main_match.group(1)) if main_match else None
 
-    soc = f(r"(?:SoC|chipset)\s*[:\n]\s*([^\n]{3,70})")
+    soc = f(r"(?:SoC|chipset|processor)\s*[:\n]\s*([^\n]{3,80})")
+    if soc:
+        soc = re.sub(r"\s+(?:CPU|GPU|benchmark|AnTuTu).*$", "", soc, flags=re.I).strip(" :-")
+    panel = f(r"\b(LTPO\s*(?:AMOLED|OLED)|Super AMOLED|Dynamic AMOLED(?:\s*2X)?|AMOLED|P-OLED|OLED|IPS LCD|IPS|LCD)\b")
     dev = {
         "id": slug if slug.startswith(brand_slug + "-") else f"{brand_slug}-{slug}",
-        "brand": brand, "name": name, "series": brand, "year": int(year), "status": "AVAILABLE",
-        "soc": soc.strip() if soc else "Нет данных",
-        "displayInches": float(size),
-        "resolution": f"{max(a, b)}x{min(a, b)}",
-        "panel": (f(r"\"\s*(AMOLED|OLED|LTPO[^\n,]{0,10}|Super AMOLED|IPS LCD|LCD|IPS)") or "Нет данных"),
-        "ramGb": sorted(rams), "storageGb": sorted(stores),
-        "batteryMah": int(mah), "cameras": cams,
-        "weightG": int(round(float(weight))),
+        "brand": brand, "name": name, "series": brand, "year": year_num, "status": "AVAILABLE",
+        "soc": soc or "Нет данных",
+        "displayInches": float(size) if size and 3.0 <= float(size) <= 11.5 else 0.0,
+        "resolution": f"{max(a, b)}x{min(a, b)}" if res else "Нет данных",
+        "panel": panel or "Нет данных",
+        "ramGb": sorted(x for x in rams if 1 <= x <= 64),
+        "storageGb": sorted(x for x in stores if 16 <= x <= 4096),
+        "batteryMah": int(mah) if mah and 1000 <= int(mah) <= 12000 else 0,
+        "cameras": cams, "weightG": int(round(float(weight))) if weight and 70 <= float(weight) <= 800 else 0,
         "os": "Нет данных", "sources": ["NanoReview"], "updatedAt": time.strftime("%Y-%m-%d"),
     }
     if main_mp:
         dev["mainCameraMp"] = main_mp
-    if hz:
+    if hz and 30 <= int(hz) <= 250:
         dev["refreshHz"] = int(hz)
-    if t:
-        dev["thicknessMm"], dev["heightMm"], dev["widthMm"] = t, height, width
-    for key, pat, conv in (
-        ("wiredW", r"wired[^0-9\n]{0,20}(\d{2,3})\s*W", float),
-        ("wirelessW", r"wireless[^0-9\n]{0,20}(\d{1,3})\s*W", float),
-        ("peakNits", r"(\d{3,4})\s*nits\s*(?:HDR|peak)|peak[^0-9\n]{0,25}(\d{3,4})\s*nits", None),
-        ("launchPriceUsd", r"(?:launch price|msrp)[^$\n]{0,30}\$\s*([\d,]{3,5})", None),
-        ("antutu", r"AnTuTu\s*1\d[^\n]{0,40}?total[^0-9]{0,10}(\d{6,7})", int),
-        ("geekbenchSingle", r"single-?core[^0-9]{0,10}(\d{3,4})", int),
-        ("geekbenchMulti", r"multi-?core[^0-9]{0,10}(\d{4,5})", int),
+    if thickness and 1 <= thickness <= 25:
+        dev["thicknessMm"], dev["heightMm"], dev["widthMm"] = thickness, height, width
+
+    for key, patterns, cast in (
+        ("wiredW", [r"wired charging[^\d]{0,25}(\d{2,3})\s*W", r"charging power[^\d]{0,25}(\d{2,3})\s*W"], float),
+        ("wirelessW", [r"wireless charging[^\d]{0,25}(\d{1,3})\s*W"], float),
+        ("peakNits", [r"(?:peak brightness|peak)[^\d]{0,30}(\d{3,4})\s*nits", r"(\d{3,4})\s*nits\s*(?:peak|HDR)"], int),
+        ("launchPriceUsd", [r"(?:launch price|starting price|MSRP)[^\n$]{0,30}\$\s*([\d,]{2,6})"], int),
+        ("antutu", [r"AnTuTu\s*(?:10|11)?[^\n]{0,50}?(\d{5,8})"], int),
+        ("geekbenchSingle", [r"Geekbench\s*6[^\n]{0,40}single[^\n]{0,20}?(\d{3,4})", r"single[\s-]?core[^\d]{0,20}(\d{3,4})"], int),
+        ("geekbenchMulti", [r"Geekbench\s*6[^\n]{0,40}multi[^\n]{0,20}?(\d{4,5})", r"multi[\s-]?core[^\d]{0,20}(\d{4,5})"], int),
     ):
-        m = first(pat, text)
-        if not m:
-            continue
-        raw = next((g for g in m.groups() if g), None)
-        if raw is None:
-            continue
-        val = float(raw.replace(",", ""))
-        dev[key] = val if conv is float else int(val)
+        for pat in patterns:
+            m = first(pat, text)
+            if m:
+                raw = m.group(1).replace(",", "")
+                try:
+                    value = cast(raw)
+                    if value > 0:
+                        dev[key] = value
+                        break
+                except ValueError:
+                    pass
+
+    # NanoReview's independent 0-100 category scores.
     sc = first(r"Display\s+(\d{1,3})\D{1,12}Camera\s+(\d{1,3})\D{1,12}Performance\s+(\d{1,3})\D{1,12}Gaming\s+(\d{1,3})"
                r"\D{1,12}Battery\s+(\d{1,3})\D{1,12}Connectivity\s+(\d{1,3})\D{1,12}NanoReview Score\s+(\d{1,3})", text)
     if sc:
@@ -161,19 +193,23 @@ def parse_phone(text, brand_slug, slug):
             m = first(r"(?m)^" + label + r"[ \n]+(\d{1,3})$", text)
             if m and 0 < int(m.group(1)) <= 100:
                 dev[key] = int(m.group(1))
-    if "nrScore" not in dev:
-        NO_SCORES[0] += 1
+
     ip = f(r"\b(IP\d{2}(?:/IP\d{2})?)\b")
     if ip:
         dev["ip"] = ip
-    os_name = f(r"\b(Android \d{1,2}|iOS \d{1,2}|iPadOS \d{1,2})\b")
+    os_name = f(r"\b(Android\s+\d{1,2}(?:\.\d+)?|iOS\s+\d{1,2}(?:\.\d+)?|iPadOS\s+\d{1,2}(?:\.\d+)?)\b")
     if os_name:
         dev["os"] = os_name
-    usb = f(r"(USB Type-C[^\n,;]{0,12})")
+    update_years = first(r"(?:OS updates|software updates|Android updates)[^\d]{0,25}(\d)\s*years?", text)
+    if update_years:
+        dev["updateYears"] = int(update_years.group(1))
+    usb = f(r"(USB Type-C[^\n,;]{0,20}|USB-C\s*[\d.]+)")
     if usb:
         dev["usb"] = usb.strip()
     if first(r"\b5G\b", text):
         dev["has5g"] = True
+    elif first(r"\b4G LTE\b|\bLTE only\b", text):
+        dev["has5g"] = False
     return dev
 
 
