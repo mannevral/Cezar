@@ -41,6 +41,7 @@ object Normalizer {
         "nubia" to "Nubia",
         "lenovo" to "Lenovo",
         "tecno" to "Tecno",
+        "honor" to "Honor",
         "iqoo" to "iQOO",
         "meizu" to "Meizu",
         "fairphone" to "Fairphone",
