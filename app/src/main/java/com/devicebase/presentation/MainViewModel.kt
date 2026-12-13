@@ -34,6 +34,9 @@ import com.devicebase.domain.model.Soc
 import com.devicebase.domain.model.UserData
 import com.devicebase.domain.usecase.CatalogLogic
 import com.devicebase.domain.usecase.RatingKind
+import com.devicebase.domain.usecase.FinderCriteria
+import com.devicebase.domain.usecase.FinderResult
+import com.devicebase.domain.usecase.SmartphoneFinder
 import com.devicebase.domain.usecase.Scoring
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -238,6 +241,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     fun devicesBySeries(brand: String, series: String): Flow<List<Device>> =
         flow { emit(repo.devicesBySeries(brand, series, 20)) }.flowOn(Dispatchers.IO)
+
+    fun findRecommendations(criteria: FinderCriteria): Flow<List<FinderResult>> = flow {
+        val currentScoring = scoring.value
+        val total = repo.deviceCount()
+        emit(
+            SmartphoneFinder.findTopStreaming(
+                totalRows = total,
+                loadBatch = { offset, limit -> repo.loadDeviceBatch(offset, limit) },
+                criteria = criteria,
+                scoring = currentScoring,
+                limit = 10
+            )
+        )
+    }.flowOn(Dispatchers.Default)
 
     fun pagedRatings(
         kind: RatingKind, ascending: Boolean, brands: Set<String>,
