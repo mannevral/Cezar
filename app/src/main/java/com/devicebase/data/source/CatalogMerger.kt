@@ -78,6 +78,9 @@ object CatalogMerger {
         else -> false
     }
 
+    private fun isFieldScopedSource(sourceId: String): Boolean =
+        sourceId == "nanoreview-online" || sourceId == "gsmarena-online" || sourceId == "kimovil-online"
+
     private fun fieldSourcePriority(sourceId: String?): Int = when {
         sourceId == null || sourceId == "local" -> SourceKind.LOCAL.priority
         sourceId.contains("nanoreview", ignoreCase = true) -> SourceKind.PREFERRED_AGGREGATOR.priority
@@ -106,7 +109,7 @@ object CatalogMerger {
     private fun stamp(device: Device, source: SourceInfo): Device {
         val origins = device.fieldSources.toMutableMap()
         for (field in fields) {
-            if (!missing(field.get(device)) && field.name !in origins) origins[field.name] = source.id
+            if (!missing(field.get(device)) && field.name !in origins && !isFieldScopedSource(source.id)) origins[field.name] = source.id
         }
         return device.copy(
             fieldSources = origins,
@@ -126,13 +129,14 @@ object CatalogMerger {
             val incomingValue = field.get(other)
             val incomingOrigin = other.fieldSources[field.name]
             when {
+                isFieldScopedSource(source.id) && incomingOrigin != source.id -> Unit
                 incomingOrigin != null && incomingOrigin != source.id -> Unit
                 missing(incomingValue) -> Unit
                 missing(baseValue) -> {
                     device = field.set(device, incomingValue)
                     device = device.copy(fieldSources = device.fieldSources + (field.name to source.id))
                 }
-                same(baseValue, incomingValue) && source.kind.priority > fieldSourcePriority(device.fieldSources[field.name]) -> {
+                same(baseValue, incomingValue) && source.kind.priority >= fieldSourcePriority(device.fieldSources[field.name]) -> {
                     device = device.copy(fieldSources = device.fieldSources + (field.name to source.id))
                 }
                 !same(baseValue, incomingValue) && source.kind.priority > fieldSourcePriority(device.fieldSources[field.name]) -> {
