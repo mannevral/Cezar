@@ -34,7 +34,7 @@ class HttpCatalogSource(private val json: Json = AppJson.instance) {
     /** Streams HTTP catalog records in small batches instead of readText()+decodeFromString(). */
     suspend fun fetchStream(
         url: String,
-        onMeta: (StreamCatalogMeta) -> Unit,
+        onMeta: suspend (StreamCatalogMeta) -> Unit,
         onBatch: suspend (List<com.devicebase.domain.model.Device>) -> Unit,
         onSocs: suspend (List<com.devicebase.domain.model.Soc>) -> Unit = {}
     ) = withContext(Dispatchers.IO) {
