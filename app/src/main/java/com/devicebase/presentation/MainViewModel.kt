@@ -102,10 +102,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _catalogMaxYear = MutableStateFlow(java.time.LocalDate.now().year)
     val catalogMaxYear: StateFlow<Int> = _catalogMaxYear
 
-    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    val pagedCatalog: Flow<PagingData<Device>> =
-        combine(filter.debounce(200), sort) { f, s -> f to s }
-            .flatMapLatest { (f, s) -> repo.pagedDevices(f, s) }
     val userData: StateFlow<Map<String, UserData>> =
         repo.userData.stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
     val savedComparisons: StateFlow<List<SavedComparison>> =
@@ -122,6 +118,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** 0 — любая цена, 1 — до 500 \$, 2 — 500–900 \$, 3 — от 900 \$ */
     val ratingBand = MutableStateFlow(0)
     val sort = MutableStateFlow(SortOption.NEWEST)
+
+    @OptIn(kotlinx.coroutines.FlowPreview::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    val pagedCatalog: Flow<PagingData<Device>> =
+        combine(filter.debounce(200), sort) { f, s -> f to s }
+            .flatMapLatest { (f, s) -> repo.pagedDevices(f, s) }
+
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
