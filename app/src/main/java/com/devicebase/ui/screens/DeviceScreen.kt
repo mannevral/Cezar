@@ -114,6 +114,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     val context = LocalContext.current
     val pad = LocalPad.current
     val animate = LocalAnimations.current
+    LaunchedEffect(id) { vm.enrichDevice(id) }
     LaunchedEffect(id, observedDevice != null) { if (observedDevice != null) vm.markViewed(id) }
 
     if (observedDevice == null) {
