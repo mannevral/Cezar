@@ -80,7 +80,8 @@ class GsmArenaDeviceSource {
         val dims = dimensions()
         val internal = field("Internal").orEmpty()
         val ram = Regex("(?i)(\\d{1,2})\\s*GB\\s*RAM").findAll(internal).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 1..64 }.distinct().sorted().toList()
-        val storage = Regex("(?i)(\\d{2,4})\\s*GB").findAll(internal).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 16..4096 }.distinct().sorted().toList()
+        val storageText = internal.replace(Regex("(?i)\\d{1,2}\\s*GB\\s*RAM"), "")
+        val storage = Regex("(?i)(\\d{2,4})\\s*GB").findAll(storageText).mapNotNull { it.groupValues[1].toIntOrNull() }.filter { it in 16..4096 }.distinct().sorted().toList()
         val mainCamera = field("Single", "Dual", "Triple", "Quad")?.let { int(it, 2..300) }
             ?: rows.entries.firstOrNull { it.key.contains("main camera") }?.value?.let { int(it, 2..300) }
         val os = field("OS")?.takeIf { Regex("(?i)(Android|iOS)").containsMatchIn(it) }
