@@ -234,7 +234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _socs.value = withContext(Dispatchers.Default) { mergeSocs(_socs.value, cached) }
                 if (shouldSeed) {
-                    val removedOldCatalogRows = repo.pruneStaleCatalogDevices(seededDeviceIds)
+                    repo.pruneStaleCatalogDevices(seededDeviceIds)
                     settingsRepo.setSeedVersion(seedVersion)
                     settingsRepo.setCatalogIndexVersion(2)
                 }
