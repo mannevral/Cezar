@@ -46,7 +46,14 @@ object SmartphoneFinder {
         Focus.SOFTWARE -> scoring.score(d, Category.SOFTWARE) ?: 0.0
     }
 
-    fun find(devices: List<Device>, criteria: FinderCriteria, scoring: Scoring): List<FinderResult> {
+    fun find(devices: List<Device>, criteria: FinderCriteria, scoring: Scoring): List<FinderResult> =
+        findInternal(devices, criteria, scoring, null)
+
+    /** Memory-bounded variant for screens that display only the best few recommendations. */
+    fun findTop(devices: List<Device>, criteria: FinderCriteria, scoring: Scoring, limit: Int = 10): List<FinderResult> =
+        findInternal(devices, criteria, scoring, limit.coerceAtLeast(1))
+
+    private fun findInternal(devices: List<Device>, criteria: FinderCriteria, scoring: Scoring, limit: Int?): List<FinderResult> {
         val candidates = devices.filter { d ->
             (criteria.brands.isEmpty() || d.brand in criteria.brands) &&
                 d.maxRam >= criteria.minRamGb &&
@@ -81,7 +88,9 @@ object SmartphoneFinder {
             return (below + 0.5 * equal) / all.size * 100.0
         }
 
-        return candidates.mapIndexed { index, d ->
+        val results = ArrayList<FinderResult>(if (limit == null) candidates.size else limit)
+        val best = if (limit == null) null else java.util.PriorityQueue<FinderResult>(compareBy { it.score })
+        candidates.forEachIndexed { index, d ->
             val met = mutableListOf<String>()
             val unmet = mutableListOf<String>()
             var weighted = 0.0
@@ -126,7 +135,16 @@ object SmartphoneFinder {
                 top != null -> "Рекомендуем с оговорками: сильные стороны — $top, но есть компромиссы."
                 else -> "Подходит частично: нет явных лидерских качеств по выбранным приоритетам."
             }
-            FinderResult(d, score, met, unmet, summary)
-        }.sortedByDescending { it.score }
+            val result = FinderResult(d, score, met, unmet, summary)
+            if (best == null) {
+                results += result
+            } else if (best.size < limit!!) {
+                best.add(result)
+            } else if (score > best.peek().score) {
+                best.poll()
+                best.add(result)
+            }
+        }
+        return (best?.toList() ?: results).sortedByDescending { it.score }
     }
 }
