@@ -57,9 +57,12 @@ object SmartphoneFinder {
         fun w2(f: Focus): Double = (criteria.weights[f] ?: 0f).toDouble().let { it * it }
         val totalWeight = Focus.values().sumOf { w2(it) }
         // Абсолютный балл у похожих флагманов почти одинаков, поэтому половина оценки — место среди кандидатов (перцентиль).
-        val sorted: Map<Focus, DoubleArray> = Focus.values().associateWith { f ->
-            DoubleArray(candidates.size) { i -> focusScore(candidates[i], f, scoring) }.also { it.sort() }
+        // Calculate each criterion once per candidate. This avoids repeating expensive scoring
+        // while ranking large catalogs (e.g. 100k imported phones).
+        val rawScores: Map<Focus, DoubleArray> = Focus.values().associateWith { f ->
+            DoubleArray(candidates.size) { i -> focusScore(candidates[i], f, scoring) }
         }
+        val sorted: Map<Focus, DoubleArray> = rawScores.mapValues { (_, values) -> values.copyOf().also { it.sort() } }
         fun lowerBound(a: DoubleArray, x: Double): Int {
             var lo = 0; var hi = a.size
             while (lo < hi) { val m = (lo + hi) ushr 1; if (a[m] < x) lo = m + 1 else hi = m }
@@ -78,7 +81,7 @@ object SmartphoneFinder {
             return (below + 0.5 * equal) / all.size * 100.0
         }
 
-        return candidates.map { d ->
+        return candidates.mapIndexed { index, d ->
             val met = mutableListOf<String>()
             val unmet = mutableListOf<String>()
             var weighted = 0.0
@@ -86,7 +89,7 @@ object SmartphoneFinder {
 
             for (f in Focus.values()) {
                 val w = (criteria.weights[f] ?: 0f)
-                val s = focusScore(d, f, scoring)
+                val s = rawScores.getValue(f)[index]
                 val blended = 0.5 * s + 0.5 * percentile(f, s)
                 weighted += if (totalWeight > 0) blended * w2(f) / totalWeight else blended / Focus.values().size
                 if (w >= MIN_WEIGHT) {
