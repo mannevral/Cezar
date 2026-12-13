@@ -39,6 +39,24 @@ class CatalogBuilderTests(unittest.TestCase):
         self.assertIn("NanoReview", merged["sources"])
         self.assertIn("использован NanoReview", merged["notes"])
 
+    def test_nanoreview_processor_list_preserves_curated_cpu_gpu_details(self):
+        base = [{
+            "name": "Snapdragon 8 Elite", "vendor": "Qualcomm", "nm": 3,
+            "cores": 8, "cpu": "Oryon CPU", "gpu": "Adreno 830",
+            "year": 2024, "classIndex": 100, "note": "Кураторские сведения",
+        }]
+        nano = [{
+            "name": "Qualcomm Snapdragon 8 Elite", "vendor": "Qualcomm", "nm": 0,
+            "cores": 0, "cpu": "Нет данных", "gpu": "Нет данных",
+            "year": 0, "classIndex": 0, "note": "AnTuTu: 3 000 000",
+        }]
+        merged = build_catalog.merge_soc_catalog(base, nano)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["cores"], 8)
+        self.assertEqual(merged[0]["cpu"], "Oryon CPU")
+        self.assertEqual(merged[0]["classIndex"], 100)
+        self.assertIn("AnTuTu", merged[0]["note"])
+
     def test_techapi_records_keep_unknown_year_and_specs(self):
         record = {
             "brand": "Test", "name": "Phone X", "slug": "phone-x",
