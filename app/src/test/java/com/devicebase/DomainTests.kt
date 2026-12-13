@@ -248,7 +248,7 @@ class FactCheckEngineTest {
         val sources = listOf("NanoReview (онлайн)", "GSMArena (онлайн)", "Kimovil (онлайн)")
         val apple = testDevice("a").copy(brand = "Apple", sources = sources, fieldSources = mapOf("soc" to "nanoreview-online"))
         val android = testDevice("b").copy(brand = "Xiaomi", sources = sources, fieldSources = mapOf("soc" to "nanoreview-online"))
-        assertEquals(FactCheckEngine.analyze(apple).confidence, FactCheckEngine.analyze(android).confidence)
+        assertEquals(FactCheckEngine.analyze(apple).fieldCoverage, FactCheckEngine.analyze(android).fieldCoverage)
     }
 
     @Test
@@ -259,6 +259,7 @@ class FactCheckEngineTest {
             verification = null
         )
         val conflict = base.copy(verification = "conflict", verifyNote = "Различаются значения.")
-        assertTrue(FactCheckEngine.analyze(conflict).confidence < FactCheckEngine.analyze(base).confidence)
+        assertEquals(FactCheckLevel.LOW, FactCheckEngine.analyze(conflict).level)
+        assertTrue(FactCheckEngine.analyze(conflict).findings.any { it.contains("Различаются значения") })
     }
 }
