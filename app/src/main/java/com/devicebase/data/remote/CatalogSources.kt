@@ -44,7 +44,13 @@ class HttpCatalogSource(private val json: Json = AppJson.instance) {
         try {
             if (conn.responseCode !in 200..299) throw IOException("Сервер ответил кодом ${conn.responseCode}")
             conn.inputStream.use { input ->
-                StreamingCatalogReader.read(input, json, onMeta, onBatch, onSocs)
+                StreamingCatalogReader.read(
+                    input = input,
+                    json = json,
+                    onMeta = onMeta,
+                    onDevices = onBatch,
+                    onSocs = onSocs
+                )
             }
         } finally {
             conn.disconnect()
