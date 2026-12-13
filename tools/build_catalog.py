@@ -320,7 +320,8 @@ def convert(rec, brand_slug, year, file_slug):
         if m3:
             h_mm = h_mm or float(m3.group(1)); w_mm = w_mm or float(m3.group(2)); thick = thick or float(m3.group(3))
 
-    brand = name_of(rec.get("brand")) or pretty(brand_slug)
+    brand_raw = name_of(rec.get("brand")) or pretty(brand_slug)
+    brand = BRAND_NAMES.get(str(brand_raw).strip().lower(), str(brand_raw).strip())
     raw_name = str(rec.get("name") or "").strip()
     name = canonical_model_name(raw_name, brand_slug)
     if not name or not brand:
@@ -506,6 +507,212 @@ def nkey(d):
     brand_slug = re.sub(r"[^a-z0-9]+", "-", brand.lower()).strip("-")
     name = canonical_model_name(d.get("name") or full_name(d), brand_slug)
     return re.sub(r"[^a-z0-9]", "", (brand + " " + name).lower())
+
+
+
+
+# GSMArena/TechAPI may expose one marketed phone as many SKU records: storage,
+# RAM, colour, SIM tray and carrier/model-code combinations. Collapse only
+# records whose public identity AND core hardware agree. Different SoCs or
+# materially different screens/batteries remain separate entries.
+_VARIANT_MODEL_CODE = re.compile(
+    r"\b(?:SM[-/]?[A-Z0-9]+(?:/[A-Z0-9]+)?|XT\d{3,5}(?:-\d+)?|A\d{4}|"
+    r"CPH\d{4,5}|RMX\d{4,5}|V\d{4,5}|TA[-]?\d{3,5}|"
+    r"[A-Z]{2,5}-\d{3,5}[A-Z0-9/-]*)\b",
+    re.I,
+)
+_VARIANT_MEMORY = re.compile(
+    r"\b(?:\d{1,2}\s*/\s*\d{2,4}\s*GB|\d{1,2}\s*GB\s*RAM|"
+    r"\d{2,4}\s*GB|\d(?:\.\d)?\s*TB)\b",
+    re.I,
+)
+_VARIANT_MARKET = re.compile(
+    r"\b(?:global|dual\s*sim|single\s*sim|sim|e[\s-]?sim|"
+    r"td[\s-]*lte|lte[\s-]*a|latam|mea|europe|european|india|indian|"
+    r"china|chinese|cn|us|usa|jp|japan|hk|hong\s*kong|ca|mx|"
+    r"unlocked|carrier|international|version|uw|cdma|gsm|"
+    r"5g)\b",
+    re.I,
+)
+_VARIANT_COLOURS = re.compile(
+    r"(?:\s+)(?:black|white|blue|green|red|silver|gold|purple|pink|"
+    r"gray|grey|orange|yellow|titanium|phantom|obsidian|hazel|"
+    r"porcelain|jade|mint|lavender|cream|graphite|bronze|beige|"
+    r"coral|teal|violet|copper|starlight|midnight|natural|"
+    r"desert|arctic|cosmic|aura|ice\s*blue)(?:\s+(?:black|white|blue|"
+    r"green|red|silver|gold|purple|pink|gray|grey|orange|yellow|"
+    r"titanium|phantom|obsidian|hazel|porcelain|jade|mint|lavender|"
+    r"cream|graphite|bronze|beige|coral|teal|violet|copper|"
+    r"starlight|midnight|natural|desert|arctic|cosmic|aura|ice\s*blue))*$",
+    re.I,
+)
+
+
+def variant_model_name(device):
+    """Marketing model name with SKU-only details removed; '+' remains meaningful."""
+    name = str(device.get("name") or "").strip()
+    name = re.sub(r"\([^)]*\)", " ", name)
+    name = name.replace("+", " plus ")
+    name = _VARIANT_MEMORY.sub(" ", name)
+    name = _VARIANT_MODEL_CODE.sub(" ", name)
+    name = _VARIANT_MARKET.sub(" ", name)
+    name = _VARIANT_COLOURS.sub(" ", name)
+    brand = str(device.get("brand") or "").strip()
+    if brand and name.lower().startswith(brand.lower() + " "):
+        name = name[len(brand):]
+    return re.sub(r"\s+", " ", re.sub(r"[^a-zA-Z0-9]+", " ", name)).strip().lower()
+
+
+def variant_group_key(device):
+    model = variant_model_name(device)
+    # A model-only code such as "SM-G991B" must never become a shared empty key.
+    if len(model.split()) < 2:
+        return None
+    return (
+        str(device.get("brand") or "").strip().lower(),
+        model,
+        int(device.get("year") or 0),
+    )
+
+
+def _known_variant_value(value):
+    if value is None or value == "" or value == [] or value == "Нет данных":
+        return False
+    return not (isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0)
+
+
+def _variant_soc(value):
+    if not _known_variant_value(value):
+        return None
+    return re.sub(
+        r"[^a-z0-9]+", "",
+        re.sub(r"\b(?:qualcomm|mediatek|samsung|hisilicon|apple|google)\b", "", str(value).lower()),
+    )
+
+
+def compatible_variants(a, b):
+    """Conservative hardware check: at least two matching anchors, no material conflict."""
+    matches = 0
+    soc_a, soc_b = _variant_soc(a.get("soc")), _variant_soc(b.get("soc"))
+    if soc_a and soc_b:
+        if soc_a != soc_b:
+            return False
+        matches += 1
+
+    def compare_number(key, tolerance):
+        nonlocal matches
+        x, y = a.get(key), b.get(key)
+        if isinstance(x, (int, float)) and not isinstance(x, bool) and isinstance(y, (int, float)) and not isinstance(y, bool) and x > 0 and y > 0:
+            if abs(x - y) > tolerance(x, y):
+                return False
+            matches += 1
+        return True
+
+    if not compare_number("displayInches", lambda x, y: 0.20):
+        return False
+    ra, rb = a.get("resolution"), b.get("resolution")
+    if _known_variant_value(ra) and _known_variant_value(rb):
+        if str(ra).lower() != str(rb).lower():
+            return False
+        matches += 1
+    if not compare_number("batteryMah", lambda x, y: max(300, max(x, y) * 0.08)):
+        return False
+    if not compare_number("weightG", lambda x, y: 15):
+        return False
+    if not compare_number("mainCameraMp", lambda x, y: 8):
+        return False
+    return matches >= 2
+
+
+def _variant_completeness(device):
+    fields = (
+        "soc", "displayInches", "resolution", "refreshHz", "panel", "ramGb",
+        "storageGb", "batteryMah", "cameras", "weightG", "os", "nrScore",
+        "nrCamera", "nrPerformance", "antutu", "geekbenchSingle",
+    )
+    score = sum(_known_variant_value(device.get(field)) for field in fields)
+    if any("nanoreview" in str(source).lower() for source in device.get("sources", [])):
+        score += 100
+    return score
+
+
+def merge_variant_group(group):
+    """Merge SKU rows into one marketed model while retaining memory options and provenance."""
+    ordered = sorted(group, key=_variant_completeness, reverse=True)
+    merged = dict(ordered[0])
+    for other in ordered[1:]:
+        for key, value in other.items():
+            if key in ("id", "brand", "name", "year", "ramGb", "storageGb", "sources", "fieldSources"):
+                continue
+            if not _known_variant_value(merged.get(key)) and _known_variant_value(value):
+                merged[key] = value
+        for key in ("ramGb", "storageGb"):
+            merged[key] = sorted({
+                int(value)
+                for source in ordered
+                for value in (source.get(key) or [])
+                if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
+            })
+        merged["sources"] = list(dict.fromkeys(
+            source for item in ordered for source in (item.get("sources") or [])
+        ))
+        merged["fieldSources"] = {
+            key: value
+            for item in ordered
+            for key, value in (item.get("fieldSources") or {}).items()
+        }
+        notes = list(dict.fromkeys(
+            str(item.get("notes")).strip()
+            for item in ordered if item.get("notes")
+        ))
+        if notes:
+            merged["notes"] = " · ".join(notes)
+    # Prefer the clean marketing name, not the carrier/SKU title.
+    names = [(len(variant_model_name(item)), variant_model_name(item), item.get("name", "")) for item in ordered]
+    clean_name = min((entry for entry in names if entry[1]), default=None)
+    if clean_name:
+        merged["name"] = clean_name[2] if clean_name[2] else clean_name[1]
+        # If the selected source name still contains SKU decoration, use the cleaned form.
+        if len(clean_name[1]) < len(str(merged["name"]).lower()):
+            merged["name"] = clean_name[1].title()
+    return merged
+
+
+def merge_device_variants(devices):
+    """Collapse storage/SIM/colour/region SKUs, but keep hardware-distinct editions separate."""
+    buckets = {}
+    untouched = []
+    for device in devices:
+        key = variant_group_key(device)
+        if key is None:
+            untouched.append(device)
+        else:
+            buckets.setdefault(key, []).append(device)
+
+    result = list(untouched)
+    collapsed = 0
+    for group in buckets.values():
+        if len(group) == 1:
+            result.append(group[0])
+            continue
+        clusters = []
+        for device in sorted(group, key=_variant_completeness, reverse=True):
+            target = next(
+                (cluster for cluster in clusters
+                 if all(compatible_variants(device, existing) for existing in cluster)),
+                None,
+            )
+            if target is None:
+                clusters.append([device])
+            else:
+                target.append(device)
+        for cluster in clusters:
+            if len(cluster) > 1:
+                result.append(merge_variant_group(cluster))
+                collapsed += len(cluster) - 1
+            else:
+                result.append(cluster[0])
+    return result, collapsed
 
 
 def skey(name):
@@ -726,6 +933,8 @@ def main():
         devices = extra + devices
         print(f"Ручных дополнений: {len(extra)}")
     devices = [d for d in devices if str(d.get("brand", "")).strip().lower() in SUPPORTED_BRANDS]
+    devices, collapsed_variants = merge_device_variants(devices)
+    print(f"Объединено SKU-вариантов в общие модели: {collapsed_variants}; осталось моделей: {len(devices)}")
     kimovil_prices(devices)
 
     payload = {
