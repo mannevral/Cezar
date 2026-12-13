@@ -23,14 +23,14 @@ class ScoringTest {
 
     @Test
     fun editorSocClassIndexDoesNotBecomePhoneBenchmark() {
-        val soc = Soc(name = "Snapdragon Test", classIndex = 100)
+        val soc = Soc(name = "Snapdragon Test", vendor = "Qualcomm", classIndex = 100)
         val device = Device(id = "phone", brand = "Test", name = "Test Phone", soc = soc.name)
         assertNull(Scoring(mapOf(soc.name to soc)).rating(device, RatingKind.PERFORMANCE))
     }
 
     @Test
     fun chipsetLookupMatchesNamesWithVendorPrefixes() {
-        val soc = Soc(name = "Snapdragon 8 Elite")
+        val soc = Soc(name = "Snapdragon 8 Elite", vendor = "Qualcomm", classIndex = 0)
         val device = Device(id = "phone", brand = "Test", name = "Test Phone", soc = "Qualcomm Snapdragon 8 Elite")
         assertEquals(soc, Scoring(mapOf(soc.name to soc)).soc(device))
     }
