@@ -15,6 +15,7 @@
   NANO_DELAY      пауза между запросами, секунд (по умолчанию 1.5)
 """
 import html
+import gzip
 import os
 import re
 import time
@@ -51,7 +52,13 @@ class Blocked(Exception):
 def _get(url):
     req = urllib.request.Request(url, headers=UA)
     with urllib.request.urlopen(req, timeout=30) as r:
-        return r.read().decode("utf-8", "replace")
+        data = r.read()
+        if url.lower().endswith(".gz") or r.headers.get("Content-Encoding", "").lower() == "gzip":
+            try:
+                data = gzip.decompress(data)
+            except OSError:
+                pass
+        return data.decode("utf-8", "replace")
 
 
 def to_text(page):
@@ -226,6 +233,10 @@ def _brand_from_slug(slug):
     slug = slug.lower()
     if slug.startswith("vivo-iqoo-") or slug.startswith("iqoo-"):
         return "iqoo"
+    if slug.startswith("xiaomi-poco-"):
+        return "poco"
+    if slug.startswith("xiaomi-redmi-"):
+        return "redmi"
     for brand in sorted(BRANDS, key=len, reverse=True):
         if slug.startswith(brand.lower() + "-"):
             return brand.lower()
