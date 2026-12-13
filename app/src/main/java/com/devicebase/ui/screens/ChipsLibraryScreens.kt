@@ -188,7 +188,7 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
                             chip.note?.let { Text(it) }
                             Text("CPU: ${chip.cpu}")
                             Text("GPU: ${chip.gpu}")
-                            Text("Индекс класса: ${chip.classIndex}/100")
+                            Text(if (chip.classIndex > 0) "Индекс класса: ${chip.classIndex}/100" else "Индекс класса: нет данных")
                             Text("NPU, модем, бенчмарки: Нет данных", color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
                         }
                     }
