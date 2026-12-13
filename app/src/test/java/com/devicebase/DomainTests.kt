@@ -71,6 +71,26 @@ class ScoringTest {
     }
 }
 
+class SparseDeviceScoringTest {
+    @Test
+    fun unknownSpecificationsDoNotCreateFakeScores() {
+        val sparse = testDevice("sparse").copy(
+            year = 0, soc = "Нет данных", displayInches = 0.0, resolution = "Нет данных",
+            refreshHz = null, panel = "Нет данных", peakNits = null,
+            ramGb = emptyList(), storageGb = emptyList(), batteryMah = 0,
+            wiredW = null, wirelessW = null, cameras = emptyList(), mainCameraMp = null,
+            weightG = 0, thicknessMm = null, ip = null, has5g = null, usb = null
+        )
+        assertNull(testScoring.score(sparse, Category.DISPLAY))
+        assertNull(testScoring.score(sparse, Category.PERFORMANCE))
+        assertNull(testScoring.score(sparse, Category.BATTERY))
+        assertNull(testScoring.score(sparse, Category.CHARGING))
+        assertNull(testScoring.score(sparse, Category.MEMORY))
+        assertNull(testScoring.score(sparse, Category.CONNECTIVITY))
+        assertNull(testScoring.score(sparse, Category.BODY))
+    }
+}
+
 class ComparisonTest {
 
     private val light = testDevice("d1", weight = 170, thickness = 7.5, battery = 4000, wired = 30.0, price = 600)

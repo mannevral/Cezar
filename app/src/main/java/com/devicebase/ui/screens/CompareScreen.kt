@@ -248,7 +248,7 @@ private fun AddSheet(all: List<Device>, selectedIds: List<String>, onToggle: (St
             items(list, key = { it.id }) { d ->
                 ListItem(
                     headlineContent = { Text(d.fullName) },
-                    supportingContent = { Text("${d.year} · ${d.soc}") },
+                    supportingContent = { Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.soc}") },
                     trailingContent = { Checkbox(checked = d.id in selectedIds, onCheckedChange = { onToggle(d.id) }) },
                     modifier = Modifier.clickable { onToggle(d.id) }
                 )

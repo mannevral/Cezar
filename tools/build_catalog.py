@@ -8,14 +8,14 @@ Wikipedia и официальные страницы производителе�
 Результат — site/catalog.json в формате приложения. Запускается в GitHub Actions по расписанию.
 
 Переменные окружения:
-  MIN_YEAR      самый ранний год выпуска (по умолчанию 2018)
-  MAX_DEVICES   максимум устройств в каталоге, новейшие первыми (по умолчанию 8000)
+  MIN_YEAR      самый ранний год выпуска (по умолчанию 2005)
+  MAX_DEVICES   максимум устройств; 0 — без искусственного лимита (по умолчанию 0)
   TECHAPI_ZIP   путь к уже скачанному архиву (для тестов)
   OUT           куда писать результат (по умолчанию site/catalog.json)
   KIMOVIL_MAX   сколько новейших устройств опрашивать на Kimovil за один запуск (по умолчанию 1500, 0 — не опрашивать)
   KIMOVIL_DELAY пауза между запросами к Kimovil, секунд (по умолчанию 1.0)
   PREV_CATALOG_URL  адрес прошлой версии каталога: из неё переносится история цен
-Ничего не выдумывает: запись без обязательных данных пропускается, а не достраивается.
+Неизвестные характеристики остаются пустыми; смартфон не отбрасывается из-за неполной карточки.
 """
 import json
 import os
@@ -30,8 +30,8 @@ import zipfile
 from datetime import date
 
 ZIP_URL = "https://github.com/GetTechAPI/TechAPI/archive/HEAD.zip"
-MIN_YEAR = int(os.environ.get("MIN_YEAR", "2018"))
-MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "8000"))
+MIN_YEAR = int(os.environ.get("MIN_YEAR", "2005"))
+MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "0"))
 KIMOVIL_MAX = int(os.environ.get("KIMOVIL_MAX", "1500"))
 KIMOVIL_DELAY = float(os.environ.get("KIMOVIL_DELAY", "1.0"))
 PREV_URL = os.environ.get("PREV_CATALOG_URL", "https://mannevral.github.io/Cezar/catalog.json")
@@ -172,7 +172,7 @@ def find_str(flat, pattern):
 
 
 def convert(rec, brand_slug, year, file_slug):
-    """Возвращает словарь устройства в формате приложения или None, если данных недостаточно."""
+    """TechAPI record -> app device. Only identity is mandatory; unknown specs stay empty."""
     flat = flatten(rec)
     disp = rec.get("display") if isinstance(rec.get("display"), dict) else {}
     dims = rec.get("dimensions") if isinstance(rec.get("dimensions"), dict) else {}
@@ -189,27 +189,12 @@ def convert(rec, brand_slug, year, file_slug):
         m3 = re.search(r"(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{2,3}(?:\.\d+)?)\s*[x×]\s*(\d{1,2}(?:\.\d+)?)", text_dims or "")
         if m3:
             h_mm = h_mm or float(m3.group(1)); w_mm = w_mm or float(m3.group(2)); thick = thick or float(m3.group(3))
-    # Обязательно только то, без чего устройство не имеет смысла. Частота экрана и толщина могут быть неизвестны.
-    missing = [n for n, v in (("размер экрана", size), ("разрешение", res if isinstance(res, str) else None),
-                              ("аккумулятор", mah), ("вес", weight)) if not v]
-    if missing:
-        for n in missing:
-            MISSING[n] = MISSING.get(n, 0) + 1
-        return None
-    if not hz:
-        MISSING["(не обязательно) частота экрана"] = MISSING.get("(не обязательно) частота экрана", 0) + 1
-    if not thick:
-        MISSING["(не обязательно) толщина"] = MISSING.get("(не обязательно) толщина", 0) + 1
-        if len(SAMPLES) < 2:
-            SAMPLES.append(sorted(flat.keys())[:60])
-    m = re.search(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", res)
-    if not m:
-        return None
 
     brand = name_of(rec.get("brand")) or pretty(brand_slug)
-    name = (rec.get("name") or "").strip()
-    if not name:
+    name = str(rec.get("name") or "").strip()
+    if not name or not brand:
         return None
+
     slug = str(rec.get("slug") or file_slug)
     if not slug.startswith(brand_slug + "-"):
         slug = f"{brand_slug}-{slug}"
@@ -222,34 +207,46 @@ def convert(rec, brand_slug, year, file_slug):
     os_full = f"{os_name} {rec.get('os_version')}".strip() if os_name and rec.get("os_version") else (os_name or "Нет данных")
     conn = rec.get("connectivity") or {}
     five_g = conn.get("5g") if isinstance(conn.get("5g"), bool) else None
-    refs = [u for u in (rec.get("source_urls") or []) if isinstance(u, str)][:2]
+    refs = [u for u in (rec.get("source_urls") or []) if isinstance(u, str)][:4]
+
+    # The year-directory is the dataset's curated release-year field. A malformed
+    # release_date must never silently turn a 2019 phone (e.g. iPhone 11) into 2026.
+    folder_year = int(year) if 2005 <= int(year) <= date.today().year + 1 else 0
     release = str(rec.get("release_date") or "")
-    y = int(release[:4]) if re.match(r"\d{4}", release) else year
+    release_year = int(release[:4]) if re.match(r"^20\d{2}", release) else 0
+    notes = None
+    if folder_year and release_year and folder_year != release_year:
+        notes = f"Год в каталоге TechAPI: {folder_year}; release_date источника: {release_year}. Использован год каталога."
+
+    m = re.search(r"(\d{3,5})\s*[x×хХ*]\s*(\d{3,5})", str(res or ""))
+    resolution = f"{max(int(m.group(1)), int(m.group(2)))}x{min(int(m.group(1)), int(m.group(2)))}" if m else "Нет данных"
+    size = size if size and 3.0 <= size <= 11.5 else None
+    mah = mah if mah and 1000 <= mah <= 12000 else None
+    weight = weight if weight and 70 <= weight <= 800 else None
+    hz = hz if hz and 30 <= hz <= 250 else None
 
     dev = {
-        "id": slug,
-        "brand": brand,
-        "name": name,
-        "series": brand,
-        "year": y,
-        "status": "AVAILABLE",
+        "id": slug, "brand": brand, "name": name, "series": brand,
+        "year": folder_year, "status": "AVAILABLE",
         "soc": soc or "Нет данных",
-        "displayInches": size,
-        "resolution": f"{max(int(m.group(1)), int(m.group(2)))}x{min(int(m.group(1)), int(m.group(2)))}",
+        "displayInches": float(size) if size else 0.0,
+        "resolution": resolution,
         "panel": disp.get("type") or "Нет данных",
         "ramGb": int_list(rec.get("ram_gb")),
         "storageGb": int_list(rec.get("storage_options_gb")),
-        "batteryMah": int(mah),
+        "batteryMah": int(mah) if mah else 0,
         "cameras": cams,
-        "weightG": int(round(weight)),
+        "weightG": int(round(weight)) if weight else 0,
         "os": os_full,
         "sources": ["TechAPI (CC-BY-SA 4.0)"] + refs,
         "updatedAt": str(rec.get("updated_at") or "")[:10] or date.today().isoformat(),
     }
+    if notes:
+        dev["notes"] = notes
     dev["has5g"] = five_g
     if hz:
         dev["refreshHz"] = int(hz)
-    if thick:
+    if thick and 1 <= thick <= 25:
         dev["thicknessMm"] = thick
     for key, val in (
         ("launchPriceUsd", num(rec.get("msrp_usd"))),
@@ -260,13 +257,46 @@ def convert(rec, brand_slug, year, file_slug):
         ("heightMm", h_mm),
         ("widthMm", w_mm),
     ):
-        if val:
+        if val and val > 0:
             dev[key] = int(val) if key in ("launchPriceUsd", "peakNits", "mainCameraMp") else val
     if rec.get("ip_rating"):
         dev["ip"] = rec["ip_rating"]
     if conn.get("usb"):
         dev["usb"] = conn["usb"]
     return dev
+
+
+def merge_nanoreview_device(base, nano):
+    """NanoReview is authoritative for device specs; TechAPI year-directory remains the release-year anchor."""
+    merged = dict(base)
+    primary = {
+        "year", "soc", "displayInches", "resolution", "refreshHz", "panel", "peakNits",
+        "ramGb", "storageGb", "batteryMah", "wiredW", "wirelessW", "cameras",
+        "mainCameraMp", "weightG", "heightMm", "widthMm", "thicknessMm", "ip",
+        "has5g", "usb", "os", "updateYears", "antutu", "geekbenchSingle",
+        "geekbenchMulti", "nrDisplay", "nrCamera", "nrPerformance", "nrGaming",
+        "nrBattery", "nrConnectivity", "nrScore"
+    }
+    notes = [x for x in (merged.get("notes"), nano.get("notes")) if x]
+    for key, value in nano.items():
+        if key in ("id", "brand", "name", "series", "sources", "updatedAt", "status"):
+            continue
+        if value in (None, "", [], "Нет данных", 0):
+            continue
+        old = merged.get(key)
+        if key in primary:
+            if old not in (None, "", [], "Нет данных", 0) and old != value:
+                notes.append(f"{key}: TechAPI={old}; NanoReview={value}; использован NanoReview.")
+            merged[key] = value
+        elif old in (None, "", [], "Нет данных", 0):
+            merged[key] = value
+    # NanoReview's explicitly labelled release year is primary; TechAPI folder year is fallback.
+    if nano.get("year") and 2005 <= int(nano["year"]) <= date.today().year + 1:
+        merged["year"] = int(nano["year"])
+    merged["sources"] = list(dict.fromkeys((base.get("sources") or []) + (nano.get("sources") or []) + ["NanoReview"]))
+    if notes:
+        merged["notes"] = " ".join(dict.fromkeys(notes))
+    return merged
 
 
 def previous_history():
@@ -367,7 +397,7 @@ def cross_check(a, b):
     cmp("экран", a.get("displayInches"), b.get("displayInches"), 0.15, 0.02, "″")
     cmp("вес", a.get("weightG"), b.get("weightG"), 8, 0.04, "г")
     if diff:
-        return "conflict", "Расхождения между TechAPI и NanoReview (показаны значения TechAPI): " + "; ".join(diff)
+        return "conflict", "Расхождения между TechAPI и NanoReview (использованы значения NanoReview): " + "; ".join(diff)
     if same >= 2:
         return "confirmed", f"Совпали {same} параметров из двух независимых источников (TechAPI и NanoReview)."
     return None, None
@@ -395,7 +425,7 @@ def apply_soc_benchmarks(devices, rows):
         d["soc"] = r["name"]
         got = False
         for key, val in (("antutu", r["antutu"]), ("geekbenchSingle", r["gbSingle"]), ("geekbenchMulti", r["gbMulti"])):
-            if d.get(key) in (None, 0):
+            if val and val > 0 and d.get(key) in (None, 0):
                 d[key] = val
                 d.setdefault("fieldSources", {})[key] = "NanoReview (по чипу)"
                 got = True
@@ -403,10 +433,41 @@ def apply_soc_benchmarks(devices, rows):
     print(f"Бенчмарки чипов проставлены {filled} устройствам из {len(devices)}")
     out = []
     for r in rows:
+        metrics = []
+        if r["antutu"]:
+            metrics.append(f"AnTuTu: {r['antutu']:,}".replace(",", " "))
+        if r["gbSingle"] or r["gbMulti"]:
+            metrics.append(f"Geekbench 6: {r['gbSingle'] or '—'}/{r['gbMulti'] or '—'}")
         out.append({"name": r["name"], "vendor": soc_vendor(r["name"]), "cores": r["cores"],
                     "classIndex": r["rating"] if r["rating"] is not None else 0,
-                    "note": f"AnTuTu 11: {r['antutu']:,} · Geekbench 6: {r['gbSingle']}/{r['gbMulti']} (NanoReview)".replace(",", " ")})
+                    "note": " · ".join(metrics) + (" (NanoReview)" if metrics else "Данные NanoReview; бенчмарки не указаны")})
     return out
+
+
+def merge_soc_catalog(base, extra):
+    """Keep the curated CPU/GPU/process-node data while adding the complete NanoReview ranking."""
+    by_key = {}
+    for item in list(base or []) + list(extra or []):
+        if not isinstance(item, dict) or not item.get("name"):
+            continue
+        key = skey(item["name"])
+        if not key:
+            continue
+        old = by_key.get(key)
+        if old is None:
+            by_key[key] = dict(item)
+            continue
+        merged = dict(old)
+        for field in ("vendor", "nm", "cores", "cpu", "gpu", "year", "classIndex"):
+            value = item.get(field)
+            if value in (None, 0, "", "Нет данных", "Другой"):
+                continue
+            merged[field] = value
+        notes = [x for x in (old.get("note"), item.get("note")) if x]
+        if notes:
+            merged["note"] = " · ".join(dict.fromkeys(notes))
+        by_key[key] = merged
+    return sorted(by_key.values(), key=lambda s: (-int(s.get("classIndex") or 0), s.get("vendor", ""), s.get("name", "")))
 
 
 def main():
@@ -445,7 +506,9 @@ def main():
     if MISSING:
         print("Чего не хватило пропущенным записям (одна запись может быть в нескольких строках): "
               + ", ".join(f"{k}: {v}" for k, v in sorted(MISSING.items(), key=lambda kv: -kv[1])))
-    devices = sorted(seen.values(), key=lambda d: (-d["year"], d["brand"], d["name"]))[:MAX_DEVICES]
+    devices = sorted(seen.values(), key=lambda d: (-(d["year"] or 0), d["brand"], d["name"]))
+    if MAX_DEVICES > 0:
+        devices = devices[:MAX_DEVICES]
     print(f"Записей с {MIN_YEAR} года: {total}; пропущено из-за нехватки данных: {skipped}; в каталоге: {len(devices)}")
     if not devices:
         print("ОШИБКА: ни одной подходящей записи. Формат данных источника мог измениться.", file=sys.stderr)
@@ -462,7 +525,10 @@ def main():
             for d in devices:
                 by_key.setdefault(nkey(d), d)
             added = confirmed = conflicts = 0
-            for nd in nanoreview.collect():
+            nano_devices = nanoreview.collect()
+            if not nano_devices and os.environ.get("NANO_REQUIRED", "1") == "1":
+                raise RuntimeError("NanoReview не вернул ни одного смартфона; сборка остановлена, чтобы не выпустить каталог без основного источника.")
+            for nd in nano_devices:
                 cur = by_id.get(nd["id"]) or by_key.get(nkey(nd))
                 if cur is None:
                     devices.append(nd)
@@ -475,20 +541,26 @@ def main():
                     cur["verification"], cur["verifyNote"] = status, note
                     confirmed += status == "confirmed"
                     conflicts += status == "conflict"
-                for k, v in nd.items():
-                    if k in ("sources", "updatedAt", "id"):
-                        continue
-                    if cur.get(k) in (None, "", [], "Нет данных"):
-                        cur[k] = v
-                    elif k in ("antutu", "geekbenchSingle", "geekbenchMulti") or k.startswith("nr"):
-                        cur[k] = v
-                cur["sources"] = list(dict.fromkeys(cur.get("sources", []) + ["NanoReview"]))
+                merged = merge_nanoreview_device(cur, nd)
+                cur.clear()
+                cur.update(merged)
             print(f"NanoReview: добавлено новых устройств {added}; сверено совпало {confirmed}, расходится {conflicts}")
             socs_out = apply_soc_benchmarks(devices, nanoreview.collect_socs())
-            devices.sort(key=lambda d: (-d["year"], d["brand"], d["name"]))
-            devices = devices[:MAX_DEVICES]
-        except Exception as e:  # сбор данных NanoReview не должен ронять всю сборку
-            print(f"NanoReview пропущен из-за ошибки: {e}")
+            app_out_for_socs = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
+            try:
+                if os.path.exists(app_out_for_socs):
+                    with open(app_out_for_socs, encoding="utf-8") as old_file:
+                        old_catalog = json.load(old_file)
+                    socs_out = merge_soc_catalog(old_catalog.get("socs", []), socs_out)
+            except Exception as e:
+                print(f"Не удалось сохранить прежние подробности SoC: {e}")
+            devices.sort(key=lambda d: (-(d["year"] or 0), d["brand"], d["name"]))
+            if MAX_DEVICES > 0:
+                devices = devices[:MAX_DEVICES]
+        except Exception as e:
+            print(f"ОШИБКА NanoReview: {e}", file=sys.stderr)
+            if os.environ.get("NANO_REQUIRED", "1") == "1":
+                raise
 
     # Ручные дополнения: новинки, которых ещё нет в TechAPI. Файл tools/manual_devices.json — список устройств в формате приложения.
     manual_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_devices.json")
@@ -502,12 +574,13 @@ def main():
 
     payload = {
         "version": int(date.today().strftime("%Y%m%d")),
-        "sourceId": "techapi",
-        "sourceName": "TechAPI (CC-BY-SA 4.0)",
+        "sourceId": "nanoreview-techapi",
+        "sourceName": "NanoReview + TechAPI (CC-BY-SA 4.0)",
         "sourceKind": "AGGREGATOR",
         "updatedAt": date.today().isoformat(),
-        "source": "Data from TechAPI (https://github.com/GetTechAPI/TechAPI), CC-BY-SA 4.0. "
-                  "Записи собраны из Wikipedia и официальных страниц производителей. Цены: Kimovil. Поля без данных оставлены пустыми.",
+        "source": "NanoReview is the primary source for smartphone specifications, scores and SoC benchmarks. "
+                  "TechAPI (https://github.com/GetTechAPI/TechAPI), CC-BY-SA 4.0, supplements missing fields and provides curated release-year folders. "
+                  "Only smartphone records are included; unknown fields are left empty.",
         "devices": devices,
         "socs": socs_out,
     }
@@ -515,6 +588,12 @@ def main():
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Записано {OUT} ({os.path.getsize(OUT) // 1024} КБ)")
+    app_out = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
+    if app_out and os.path.abspath(app_out) != os.path.abspath(OUT):
+        os.makedirs(os.path.dirname(app_out) or ".", exist_ok=True)
+        with open(app_out, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"Встроенный каталог обновлён: {app_out} ({os.path.getsize(app_out) // 1024} КБ)")
 
 
 if __name__ == "__main__":

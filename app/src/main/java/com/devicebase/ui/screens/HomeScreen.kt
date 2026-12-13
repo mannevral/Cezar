@@ -156,13 +156,13 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
 
                     if (recent.isNotEmpty()) {
                         item { SectionTitle("Недавно просмотренные") }
-                        item { TileRow(recent, nav) { it.year.toString() } }
+                        item { TileRow(recent, nav) { it.year.takeIf { year -> year > 0 }?.toString() ?: "Год неизвестен" } }
                     }
                     item { SectionTitle("Лучшие по общему баллу", action = "Все") { openRating(vm, nav, RatingKind.OVERALL, 0) } }
                     item { TileRow(best, nav) { "${scoring.overall(it).toInt()} из 100" } }
 
                     item { SectionTitle("Новинки рынка", action = "Каталог") { nav.openTop(Routes.CATALOG) } }
-                    item { TileRow(newest, nav) { "${it.year} · ${it.launchPriceUsd?.let { p -> "\$$p" } ?: "—"}" } }
+                    item { TileRow(newest, nav) { "${it.year.takeIf { year -> year > 0 }?.toString() ?: "Год неизвестен"} · ${it.launchPriceUsd?.let { p -> "\$$p" } ?: "—"}" } }
 
                     if (announced.isNotEmpty()) {
                         item { SectionTitle("Ожидаемые устройства") }

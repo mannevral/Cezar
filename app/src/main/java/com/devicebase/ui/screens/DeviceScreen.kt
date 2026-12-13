@@ -89,7 +89,7 @@ fun shareText(context: android.content.Context, title: String, text: String) {
 }
 
 fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
-    appendLine("${d.fullName} (${d.year})")
+    appendLine("${d.fullName} (${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"})")
     appendLine("Общий балл CezarDevices: ${ctx.scoring.overall(d).toInt()}/100")
     Specs.all.forEach { s ->
         val t = s.text(d, ctx)
@@ -159,7 +159,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                                 )
                                 Text(d.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(6.dp))
-                                Text("${d.year} · ${d.status.label}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.status.label}", style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     d.launchPriceUsd?.let { "Цена при выпуске: \$$it" } ?: "Цена при выпуске: $NO_DATA",
                                     style = MaterialTheme.typography.bodyMedium
@@ -292,7 +292,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                         Modifier.fillMaxWidth().clickable { nav.openDevice(g.id) }.padding(horizontal = pad, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${g.year}", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
+                        Text(g.year.takeIf { it > 0 }?.toString() ?: "—", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
                         Column(Modifier.weight(1f)) {
                             Text(g.name + if (g.id == id) "  (текущее)" else "")
                             ValueBar(

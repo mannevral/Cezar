@@ -56,12 +56,19 @@ class Scoring(private val socs: Map<String, Soc>) {
 
     private fun frac(v: Double, max: Double): Double = (v / max).coerceIn(0.0, 1.0)
 
+    /** Weighted average over known measurements only; missing fields are not treated as zero. */
+    private fun weightedScore(parts: List<Pair<Double, Double>>): Double? {
+        val weight = parts.sumOf { it.second }
+        if (weight <= 0.0) return null
+        return parts.sumOf { it.first * it.second } / weight * 100.0
+    }
+
     fun pixelsPerInch(d: Device): Double? {
         val parts = d.resolution.lowercase().split("x")
         if (parts.size != 2) return null
         val w = parts[0].trim().toDoubleOrNull() ?: return null
         val h = parts[1].trim().toDoubleOrNull() ?: return null
-        if (d.displayInches <= 0.0) return null
+        if (d.displayInches <= 0.0 || d.resolution == "Нет данных") return null
         return sqrt(w * w + h * h) / d.displayInches
     }
 
@@ -81,6 +88,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     private fun cached(d: Device): Cached {
         val hit = cache[d.id]
         if (hit != null && hit.device === d) return hit
+        if (cache.size > 20_000) cache.clear()
         val cats = Category.values()
         val arr = DoubleArray(cats.size) { compute(d, cats[it]) ?: Double.NaN }
         var sum = 0.0
@@ -100,25 +108,30 @@ class Scoring(private val socs: Map<String, Soc>) {
     private fun benchPerformance(d: Device): Double? {
         var sum = 0.0
         var w = 0.0
-        d.antutu?.let { sum += frac(it.toDouble(), 5_200_000.0) * 0.5; w += 0.5 }
-        d.geekbenchMulti?.let { sum += frac(it.toDouble(), 13_000.0) * 0.25; w += 0.25 }
-        d.geekbenchSingle?.let { sum += frac(it.toDouble(), 4_200.0) * 0.25; w += 0.25 }
+        d.antutu?.takeIf { it > 0 }?.let { sum += frac(it.toDouble(), 5_200_000.0) * 0.5; w += 0.5 }
+        d.geekbenchMulti?.takeIf { it > 0 }?.let { sum += frac(it.toDouble(), 13_000.0) * 0.25; w += 0.25 }
+        d.geekbenchSingle?.takeIf { it > 0 }?.let { sum += frac(it.toDouble(), 4_200.0) * 0.25; w += 0.25 }
         return if (w == 0.0) null else sum / w * 100
     }
 
     private fun compute(d: Device, c: Category): Double? = when (c) {
         Category.DISPLAY -> {
             val ppi = pixelsPerInch(d)
-            val oled = if (d.panel.contains("OLED", ignoreCase = true)) 15.0 else 0.0
-            (d.refreshHz?.let { frac(it.toDouble(), 144.0) * 30 } ?: 0.0) +
-                (d.peakNits?.let { frac(it.toDouble(), 4500.0) * 30 } ?: 0.0) +
-                (ppi?.let { frac(it, 500.0) * 25 } ?: 0.0) + oled
+            val parts = buildList {
+                d.refreshHz?.let { add(frac(it.toDouble(), 144.0) to 30.0) }
+                d.peakNits?.let { add(frac(it.toDouble(), 4500.0) to 30.0) }
+                ppi?.let { add(frac(it, 500.0) to 25.0) }
+                if (d.panel != "Нет данных" && d.panel.isNotBlank()) {
+                    add((if (d.panel.contains("OLED", ignoreCase = true)) 1.0 else 0.0) to 15.0)
+                }
+            }
+            weightedScore(parts)
         }
         Category.PERFORMANCE -> {
             // Если чип не найден в справочнике процессоров, оценки производительности нет (не ноль).
             benchPerformance(d)
                 ?: d.nrPerformance?.toDouble()
-                ?: soc(d)?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
+                ?: soc(d)?.takeIf { it.classIndex > 0 }?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
         }
         Category.CAMERA -> {
             if (d.nrCamera != null) {
@@ -134,38 +147,38 @@ class Scoring(private val socs: Map<String, Soc>) {
                     (if (tele) 35.0 else 0.0)) * 0.55
             }
         }
-        Category.BATTERY -> frac(d.batteryMah.toDouble(), 6000.0) * 100
-        Category.CHARGING -> {
-            val wired = d.wiredW
-            if (wired == null) null
-            else frac(wired, 100.0) * 75 + frac(d.wirelessW ?: 0.0, 50.0) * 25
-        }
+        Category.BATTERY -> d.batteryMah.takeIf { it > 0 }?.let { frac(it.toDouble(), 6000.0) * 100 }
+        Category.CHARGING -> weightedScore(buildList {
+            d.wiredW?.takeIf { it > 0.0 }?.let { add(frac(it, 100.0) to 75.0) }
+            d.wirelessW?.takeIf { it > 0.0 }?.let { add(frac(it, 50.0) to 25.0) }
+        })
         Category.MEMORY -> {
-            val storage = if (d.maxStorage > 0) (ln(d.maxStorage / 64.0) / ln(16.0)).coerceIn(0.0, 1.0) else 0.0
-            frac(d.maxRam.toDouble(), 16.0) * 60 + storage * 40
-        }
-        Category.CONNECTIVITY -> {
-            val usb = d.usb
-            val usbScore = when {
-                usb == null -> 0.0
-                usb.contains("Lightning") -> 10.0
-                usb.contains("3") -> 50.0
-                usb.contains("2") -> 25.0
-                else -> 0.0
+            val parts = buildList {
+                if (d.maxRam > 0) add(frac(d.maxRam.toDouble(), 16.0) to 60.0)
+                if (d.maxStorage > 0) {
+                    val storage = (ln(d.maxStorage / 64.0) / ln(16.0)).coerceIn(0.0, 1.0)
+                    add(storage to 40.0)
+                }
             }
-            (if (d.has5g == true) 50.0 else 0.0) + usbScore
+            weightedScore(parts)
         }
-        Category.BODY -> {
-            val ip = d.ip
-            val ipPart = when {
-                ip == null -> 0.0
-                ip.startsWith("IP68") || ip.startsWith("IP69") -> 40.0
-                ip.startsWith("IP67") -> 32.0
-                ip.startsWith("IP6") || ip.startsWith("IP5") -> 20.0
-                else -> 0.0
+        Category.CONNECTIVITY -> weightedScore(buildList {
+            d.has5g?.let { add((if (it) 1.0 else 0.0) to 50.0) }
+            d.usb?.let { usb ->
+                val value = when {
+                    usb.contains("Lightning", ignoreCase = true) -> 0.2
+                    usb.contains("3") -> 1.0
+                    usb.contains("2") -> 0.5
+                    else -> 0.25
+                }
+                add(value to 50.0)
             }
-            ipPart + frac(230.0 - d.weightG, 100.0) * 30 + (d.thicknessMm?.let { frac(9.5 - it, 2.5) * 30 } ?: 15.0)
-        }
+        })
+        Category.BODY -> weightedScore(buildList {
+            ipRank(d.ip)?.let { add(frac(it, 69.0) to 40.0) }
+            if (d.weightG > 0) add(frac(230.0 - d.weightG, 100.0) to 30.0)
+            d.thicknessMm?.let { add(frac(9.5 - it, 2.5) to 30.0) }
+        })
         Category.SOFTWARE -> d.updateYears?.let { frac(it.toDouble(), 7.0) * 100 }
     }
 
@@ -192,8 +205,10 @@ class Scoring(private val socs: Map<String, Soc>) {
 
     fun overall(d: Device): Double = cached(d).overall
 
-    fun compactness(d: Device): Double =
-        frac(230.0 - d.weightG, 100.0) * 50 + frac(7.0 - d.displayInches, 1.5) * 50
+    fun compactness(d: Device): Double = weightedScore(buildList {
+        if (d.weightG > 0) add(frac(230.0 - d.weightG, 100.0) to 50.0)
+        if (d.displayInches > 0.0) add(frac(7.0 - d.displayInches, 1.5) to 50.0)
+    }) ?: 0.0
 
     fun gaming(d: Device): Double? =
         score(d, Category.PERFORMANCE)?.let { it * 0.7 + (d.refreshHz?.let { hz -> frac(hz.toDouble(), 144.0) * 30 } ?: 0.0) }

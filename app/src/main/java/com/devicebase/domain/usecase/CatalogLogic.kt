@@ -8,49 +8,41 @@ import com.devicebase.domain.util.editDistance
 
 object SearchEngine {
     private val splitter = Regex("[^\\p{L}\\p{N}+]+")
-
     fun normalize(s: String): String = s.lowercase().replace(splitter, " ").trim()
 
-    private class Hay(val device: Device, val text: String, val words: List<String>)
-
-    // Строка для поиска строится один раз на устройство, а не при каждой букве запроса.
+    private class Hay(val device: Device, val text: String, val words: Set<String>)
     private val hayCache = java.util.concurrent.ConcurrentHashMap<String, Hay>()
 
     private fun hay(d: Device): Hay {
         val hit = hayCache[d.id]
         if (hit != null && hit.device === d) return hit
         val text = haystack(d)
-        return Hay(d, text, text.split(" ")).also { hayCache[d.id] = it }
+        val fresh = Hay(d, text, text.split(" ").filter { it.isNotBlank() }.toSet())
+        if (hayCache.size > 20_000) hayCache.clear()
+        hayCache[d.id] = fresh
+        return fresh
     }
 
-    private fun haystack(d: Device): String {
-        val extra = buildString {
-            append(d.refreshHz ?: "").append("hz ")
-            append(d.batteryMah).append("mah ")
-            d.ramGb.forEach { append(it).append("gb ") }
-            d.storageGb.forEach { append(it).append("gb ") }
-            append(d.panel).append(' ')
-            d.ip?.let { append(it).append(' ') }
-            append(d.year).append(' ')
-            append(d.series).append(' ')
-            append(d.id.replace('-', ' '))
-        }
-        return normalize("${d.brand} ${d.name} ${d.soc} ${d.os} $extra")
-    }
+    private fun haystack(d: Device): String = normalize(buildString {
+        append(d.brand).append(' ').append(d.name).append(' ').append(d.soc).append(' ').append(d.os).append(' ')
+        append(d.panel).append(' ').append(d.resolution).append(' ').append(d.year).append(' ')
+        append(d.refreshHz ?: "").append("hz ").append(d.batteryMah).append("mah ")
+        append(d.displayInches).append("inch ").append(d.weightG).append("g ")
+        append(d.ramGb.joinToString(" ")).append(' ').append(d.storageGb.joinToString(" ")).append(' ')
+        append(d.cameras.joinToString(" ")).append(' ')
+        d.ip?.let { append(it).append(' ') }
+        d.usb?.let { append(it).append(' ') }
+        append(d.series).append(' ').append(d.id.replace('-', ' '))
+    })
 
-    /** 0 — не найдено; чем больше, тем лучше совпадение. Все слова запроса должны совпасть. */
-    fun score(d: Device, query: String): Int {
-        val q = normalize(query)
-        if (q.isEmpty()) return 1
-        val h = hay(d)
-        val hay = h.text
-        val words = h.words
+    private fun score(h: Hay, tokens: List<String>): Int {
         var total = 0
-        for (token in q.split(" ")) {
+        for (token in tokens) {
             val s = when {
-                hay.contains(token) -> 3 + (if (words.any { it.startsWith(token) }) 1 else 0)
-                token.length >= 4 && words.any {
-                    editDistance(it, token) <= 1 || editDistance(it.take(token.length), token) <= 1
+                h.text.contains(token) -> 3 + if (h.words.any { it.startsWith(token) }) 1 else 0
+                token.length >= 4 && h.words.any { word ->
+                    kotlin.math.abs(word.length - token.length) <= 1 &&
+                        com.devicebase.domain.util.editDistance(word, token) <= 1
                 } -> 1
                 else -> 0
             }
@@ -58,6 +50,23 @@ object SearchEngine {
             total += s
         }
         return total
+    }
+
+    fun score(d: Device, query: String): Int {
+        val tokens = normalize(query).split(" ").filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return 1
+        return score(hay(d), tokens)
+    }
+
+    /** Normalize and split the query once, not once per device in a large catalogue. */
+    fun rank(devices: List<Device>, query: String): List<Device> {
+        val tokens = normalize(query).split(" ").filter { it.isNotBlank() }
+        if (tokens.isEmpty()) return devices
+        return devices.asSequence()
+            .mapNotNull { d -> score(hay(d), tokens).takeIf { it > 0 }?.let { d to it } }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .toList()
     }
 }
 
@@ -85,11 +94,7 @@ object CatalogLogic {
         }
         if (f.query.isBlank()) return ranked
         // Результаты поиска сортируются по релевантности (сортировка по умолчанию стабильная).
-        return ranked
-            .map { it to SearchEngine.score(it, f.query) }
-            .filter { it.second > 0 }
-            .sortedByDescending { it.second }
-            .map { it.first }
+        return SearchEngine.rank(ranked, f.query)
     }
 
     private fun matchesOs(d: Device, os: String?): Boolean = when (os) {
