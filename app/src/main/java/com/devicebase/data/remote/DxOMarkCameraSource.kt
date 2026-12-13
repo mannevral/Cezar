@@ -37,10 +37,13 @@ class DxOMarkCameraSource {
                 if (row === header) return@rowLoop
                 val cells = row.select("th,td").map { it.text().trim() }
                 if (cells.size < 2) return@rowLoop
-                val actual = normalize(cells.first()).split(" ").filter { it.length > 1 }
-                val overlap = expected.count { it in actual }.toDouble() / expected.size
+                // Ranking tables may put rank in the first column and device name in the second.
+                val matchingName = cells.any { cell ->
+                    val actual = normalize(cell).split(" ").filter { it.length > 1 }
+                    expected.all { it in actual } && actual.size <= expected.size + 2
+                }
                 // Exact token coverage avoids confusing e.g. Pro and Pro XL variants.
-                if (overlap < 1.0 || actual.size > expected.size + 2) return@rowLoop
+                if (!matchingName) return@rowLoop
 
                 headers.forEachIndexed { index, label ->
                     val raw = cells.getOrNull(index) ?: return@forEachIndexed
