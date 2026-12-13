@@ -397,7 +397,7 @@ def cross_check(a, b):
     cmp("экран", a.get("displayInches"), b.get("displayInches"), 0.15, 0.02, "″")
     cmp("вес", a.get("weightG"), b.get("weightG"), 8, 0.04, "г")
     if diff:
-        return "conflict", "Расхождения между TechAPI и NanoReview (показаны значения TechAPI): " + "; ".join(diff)
+        return "conflict", "Расхождения между TechAPI и NanoReview (использованы значения NanoReview): " + "; ".join(diff)
     if same >= 2:
         return "confirmed", f"Совпали {same} параметров из двух независимых источников (TechAPI и NanoReview)."
     return None, None
