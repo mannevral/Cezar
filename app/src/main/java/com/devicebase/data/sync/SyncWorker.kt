@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import com.devicebase.data.local.AppDatabase
 import com.devicebase.data.remote.AppJson
 import com.devicebase.data.remote.HttpCatalogSource
+import com.devicebase.data.remote.StreamCatalogMeta
 import com.devicebase.data.repository.DeviceRepository
 import com.devicebase.data.settings.SettingsRepository
 import com.devicebase.data.source.CatalogIngestor
@@ -32,12 +33,22 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             val json = AppJson.instance
             val db = AppDatabase.get(applicationContext)
             val repo = DeviceRepository(db.deviceDao(), db.userDao(), db.comparisonDao(), json)
-            val payload = withRetry { HttpCatalogSource(json).fetch(s.remoteUrl) }
-            if (payload.devices.isNotEmpty()) {
-                val msg = CatalogIngestor.ingest(payload, SourceKind.AGGREGATOR, "Удалённый каталог", repo.devices.first(), repo)
-                Log.i("CezarDevices", "Фоновая синхронизация: $msg")
-                settingsRepo.setLastSync(System.currentTimeMillis())
+            var meta = StreamCatalogMeta()
+            var changed = 0
+            var rejected = 0
+            withRetry {
+                HttpCatalogSource(json).fetchStream(
+                    url = s.remoteUrl,
+                    onMeta = { meta = it },
+                    onBatch = { batch ->
+                        val counts = CatalogIngestor.ingestBatch(batch, meta, SourceKind.AGGREGATOR, "Удалённый каталог", repo)
+                        changed += counts.first
+                        rejected += counts.second
+                    }
+                )
             }
+            Log.i("CezarDevices", "Фоновая синхронизация: обновлено $changed, отклонено $rejected")
+            settingsRepo.setLastSync(System.currentTimeMillis())
             Result.success()
         } catch (e: Exception) {
             Log.w("CezarDevices", "Фоновая синхронизация не удалась", e)
