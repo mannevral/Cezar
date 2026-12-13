@@ -129,10 +129,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            _catalogBrands.value = repo.brands()
-            _catalogMaxYear.value = maxOf(repo.maxYear(), java.time.LocalDate.now().year)
-        }
         loadInitial()
     }
 
@@ -159,6 +155,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 _socs.value = withContext(Dispatchers.Default) { mergeSocs(_socs.value, cached) }
                 if (shouldSeed) settingsRepo.setSeedVersion(seedVersion)
+                refreshCatalogMetadata()
                 _status.value = LoadStatus.Ready
                 val auto = settingsRepo.settings.first().autoSync
                 SyncWorker.schedule(getApplication(), auto)
@@ -176,6 +173,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         repo.ensureRatingIndex(kind, scoring.value)
         emitAll(repo.pagedRatings(kind, ascending, brands, yearFrom, minPrice, maxPrice))
     }.flowOn(Dispatchers.IO)
+
+    private suspend fun refreshCatalogMetadata() = withContext(Dispatchers.IO) {
+        _catalogBrands.value = repo.brands()
+        _catalogMaxYear.value = maxOf(repo.maxYear(), java.time.LocalDate.now().year)
+    }
 
     fun say(text: String) {
         messages.tryEmit(text)
@@ -248,6 +250,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     } ?: error("Не удалось открыть файл")
                 }
+                refreshCatalogMetadata()
                 say("Импорт завершён: обновлено $changed, отклонено $rejected")
             } catch (e: Exception) {
                 Log.w(TAG, "Импорт не удался", e)
