@@ -43,7 +43,8 @@ data class DeviceEntity(
     val nrPerformance: Int? = null,
     val nrCamera: Int? = null,
     val mainCameraMp: Int? = null,
-    val soc: String = "Нет данных"
+    val soc: String = "Нет данных",
+    val searchText: String = ""
 )
 
 @Entity(tableName = "user_data")
@@ -100,7 +101,7 @@ interface DeviceDao {
 
     @Query("""
         SELECT * FROM devices
-        WHERE (:query = '' OR brand LIKE '%' || :query || '%' OR name LIKE '%' || :query || '%' OR id LIKE '%' || :query || '%' OR soc LIKE '%' || :query || '%')
+        WHERE (:query = '' OR brand LIKE '%' || :query || '%' OR name LIKE '%' || :query || '%' OR id LIKE '%' || :query || '%' OR soc LIKE '%' || :query || '%' OR searchText LIKE '%' || :query || '%')
           AND (:brandsCsv = '' OR instr(',' || :brandsCsv || ',', ',' || brand || ',') > 0)
           AND (:yearFrom IS NULL OR year >= :yearFrom)
           AND (:maxPrice IS NULL OR (launchPriceUsd IS NOT NULL AND launchPriceUsd <= :maxPrice))
@@ -161,6 +162,12 @@ interface DeviceDao {
 
     @Query("DELETE FROM rating_cache_state")
     suspend fun clearRatingStates()
+
+    @Query("DELETE FROM device_ratings WHERE kind = :kind")
+    suspend fun clearRatingsForKind(kind: String)
+
+    @Query("DELETE FROM rating_cache_state WHERE kind = :kind")
+    suspend fun clearRatingStateForKind(kind: String)
 
     @Upsert
     suspend fun upsertRatings(items: List<DeviceRatingEntity>)
@@ -225,7 +232,7 @@ interface ComparisonDao {
 
 @Database(
     entities = [DeviceEntity::class, UserDataEntity::class, SavedComparisonEntity::class, DeviceRatingEntity::class, RatingCacheStateEntity::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -273,6 +280,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE devices ADD COLUMN searchText TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -281,7 +294,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "devicebase.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
     }
 }
