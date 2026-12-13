@@ -211,7 +211,6 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -220,10 +219,21 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
     var tab by remember { mutableStateOf(0) }
     val tabs = listOf("Избранное", "Хочу купить", "Мои", "История", "Сравнения")
 
-    val favorites = devices.filter { user[it.id]?.favorite == true }
-    val wishlist = devices.filter { user[it.id]?.wishlist == true }
-    val owned = devices.filter { user[it.id]?.owned == true }
-    val history = devices.filter { user[it.id]?.lastViewed != null }.sortedByDescending { user[it.id]?.lastViewed }
+    val deviceIds = remember(tab, user) {
+        when (tab) {
+            0 -> user.values.filter { it.favorite }.map { it.deviceId }
+            1 -> user.values.filter { it.wishlist }.map { it.deviceId }
+            2 -> user.values.filter { it.owned }.map { it.deviceId }
+            3 -> user.values.filter { it.lastViewed != null }.sortedByDescending { it.lastViewed }.map { it.deviceId }
+            else -> emptyList()
+        }
+    }
+    val deviceFlow = remember(deviceIds) { vm.devicesByIds(deviceIds) }
+    val deviceList by deviceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyIds = remember(user) { user.values.filter { it.lastViewed != null }.map { it.deviceId } }
+    val savedIds = remember(saved) { saved.flatMap { it.deviceIds }.distinct() }
+    val savedDeviceFlow = remember(savedIds) { vm.devicesByIds(savedIds) }
+    val savedDevices by savedDeviceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -232,13 +242,6 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
         }
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = pad) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
-        }
-        val deviceList = when (tab) {
-            0 -> favorites
-            1 -> wishlist
-            2 -> owned
-            3 -> history
-            else -> emptyList()
         }
         LazyColumn(Modifier.fillMaxSize()) {
             if (tab == 4) {
@@ -254,7 +257,7 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
                     ListItem(
                         headlineContent = { Text(c.name) },
                         supportingContent = {
-                            Text(c.deviceIds.mapNotNull { id -> devices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
+                            Text(c.deviceIds.mapNotNull { id -> savedDevices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
                         },
                         trailingContent = { IconButton(onClick = { vm.deleteComparison(c.id) }) { Icon(Icons.Filled.Delete, "Удалить") } },
                         modifier = Modifier.clickable {
@@ -264,7 +267,7 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
                     )
                 }
             } else {
-                if (tab == 3 && history.isNotEmpty()) {
+                if (tab == 3 && historyIds.isNotEmpty()) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(horizontal = pad), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { vm.clearHistory() }) { Text("Очистить историю") }
