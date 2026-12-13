@@ -145,6 +145,28 @@ class GsmArenaDeviceSource {
         }
         val added = listOf(chipset, displayType, size, resolution, hz, battery, weight, ram.takeIf { it.isNotEmpty() }, storage.takeIf { it.isNotEmpty() }, mainCamera, os, ip, fiveG, usb, gpu, cpu, peakNits, year, frame, wiredW).count { it != null }
         if (added == 0) return@withContext null
+        val sourceFields = buildMap<String, String> {
+            if (chipset != null) put("soc", "gsmarena-online")
+            if (displayType != null) put("panel", "gsmarena-online")
+            if (size != null) put("displayInches", "gsmarena-online")
+            if (resolution != null) put("resolution", "gsmarena-online")
+            if (hz != null) put("refreshHz", "gsmarena-online")
+            if (battery != null) put("batteryMah", "gsmarena-online")
+            if (weight != null) put("weightG", "gsmarena-online")
+            if (ram.isNotEmpty()) put("ramGb", "gsmarena-online")
+            if (storage.isNotEmpty()) put("storageGb", "gsmarena-online")
+            if (mainCamera != null) put("mainCameraMp", "gsmarena-online")
+            if (cameraModules.isNotEmpty()) put("cameras", "gsmarena-online")
+            if (os != null) put("os", "gsmarena-online")
+            if (ip != null) put("ip", "gsmarena-online")
+            if (fiveG != null) put("has5g", "gsmarena-online")
+            if (usb != null) put("usb", "gsmarena-online")
+            if (peakNits != null) put("peakNits", "gsmarena-online")
+            if (year != null) put("year", "gsmarena-online")
+            if (frame != null) put("frame", "gsmarena-online")
+            if (back != null) put("back", "gsmarena-online")
+            if (wiredW != null) put("wiredW", "gsmarena-online")
+        }
 
         val enriched = device.copy(
             soc = chipset ?: device.soc,
@@ -169,6 +191,7 @@ class GsmArenaDeviceSource {
             frame = frame ?: device.frame,
             back = back ?: device.back,
             has5g = fiveG ?: device.has5g,
+            fieldSources = device.fieldSources + sourceFields,
             usb = usb ?: device.usb,
             benchmarks = if (antutu != null) device.benchmarks + ("GSMArena performance" to antutu) else device.benchmarks,
             sources = (device.sources + "GSMArena (онлайн)").distinct(),
