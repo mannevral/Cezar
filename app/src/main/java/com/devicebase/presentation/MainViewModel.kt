@@ -139,6 +139,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         else flowOf(emptyList())
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), emptyList())
 
+    val catalogDeviceCount: StateFlow<Int> = status.flatMapLatest { state ->
+        if (state is LoadStatus.Ready) flow { emit(repo.deviceCount()) }.flowOn(Dispatchers.IO)
+        else flowOf(0)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, 0), 0)
+
     val homeBrands = status.flatMapLatest { state ->
         if (state is LoadStatus.Ready) flow { emit(repo.brandCounts()) }.flowOn(Dispatchers.IO)
         else flowOf(emptyList())
