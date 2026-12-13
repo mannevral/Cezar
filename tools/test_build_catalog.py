@@ -84,6 +84,13 @@ class BuildCatalogTests(unittest.TestCase):
         self.assertEqual(merged["year"], 2025)
         self.assertEqual(merged["sources"], ["TechAPI", "NanoReview"])
 
+    def test_conflicting_nanoreview_year_does_not_replace_curated_techapi_year(self):
+        techapi = {"id": "phone", "year": 2019, "sources": ["TechAPI"]}
+        nano = {"id": "phone", "year": 2026, "sources": ["NanoReview"]}
+        merged = build_catalog.merge_nanoreview_device(techapi, nano)
+        self.assertEqual(merged["year"], 2019)
+        self.assertIn("NanoReview — 2026", merged.get("notes", ""))
+
     def test_nanoreview_confirmed_benchmark_overrides_techapi_estimate(self):
         techapi = {"id": "phone", "benchmarks": {
             "cameraScore": "80", "cameraScoreApproximate": "true"
