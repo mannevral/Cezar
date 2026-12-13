@@ -23,6 +23,7 @@ private class FakeDeviceDao : DeviceDao {
     val state = MutableStateFlow<List<DeviceEntity>>(emptyList())
     override fun observeAll(): Flow<List<DeviceEntity>> = state
     override suspend fun count(): Int = state.value.size
+    override suspend fun findByIds(ids: List<String>): List<DeviceEntity> = state.value.filter { it.id in ids }
     override suspend fun upsertAll(items: List<DeviceEntity>) {
         val map = state.value.associateBy { it.id }.toMutableMap()
         items.forEach { map[it.id] = it }
