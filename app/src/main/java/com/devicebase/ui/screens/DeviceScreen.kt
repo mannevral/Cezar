@@ -536,7 +536,7 @@ private fun FactCheckCard(d: Device) {
                 Text("Достоверность данных: ", style = MaterialTheme.typography.bodyMedium)
                 Text("${report.level.label} · ${report.confidence}/100", color = levelColor, fontWeight = FontWeight.SemiBold)
             }
-            if (report.independentSources.isNotEmpty()) {
+            if (report.recognizedSources.isNotEmpty()) {
                 Text("Распознанные источники: ${report.independentSources.joinToString()}", style = MaterialTheme.typography.bodySmall)
             }
             report.findings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
