@@ -271,7 +271,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val previous = enrichmentAttempts[id] ?: 0L
         // Failed/partial source lookups are retried on a later visit; only suppress
         // duplicate taps briefly, rather than locking a missing model for six hours.
-        if (now - previous < 5 * 60 * 1000L) return
+        if (now - previous < 60 * 1000L) return
         if (!enrichmentInFlight.add(id)) return
         _enrichingDeviceIds.value = _enrichingDeviceIds.value + id
         viewModelScope.launch {
