@@ -73,14 +73,21 @@ object FactCheckEngine {
             else -> FactCheckLevel.LOW
         }
 
-        val hasCameraScore = device.nrCamera != null
+        val hasNanoReviewCamera = device.nrCamera != null
+        val phoneArenaCamera = device.benchmarks["phonearena.cameraScore"]
         val cameraLevel = when {
-            !hasCameraScore -> FactCheckLevel.LOW
+            phoneArenaCamera != null && hasNanoReviewCamera -> FactCheckLevel.MEDIUM
+            phoneArenaCamera != null -> FactCheckLevel.MEDIUM
             else -> FactCheckLevel.LOW
         }
         val cameraNote = when {
-            !hasCameraScore -> "Нет сторонней оценки качества камеры. По одним мегапикселям качество снимков не подтверждается."
-            else -> "Оценка NanoReview пока не подтверждена независимым лабораторным тестом. Она показывается как оценка источника, но не считается доказанным качеством камеры."
+            phoneArenaCamera != null && hasNanoReviewCamera ->
+                "Есть две отдельные оценки: NanoReview ${device.nrCamera}/100 и PhoneArena ${phoneArenaCamera}. Cezar усредняет их после нормализации; это разные методики, не абсолютная истина."
+            phoneArenaCamera != null ->
+                "Есть независимый тест PhoneArena: camera score ${phoneArenaCamera}. Сравнение ограничено моделями, которые тестировала PhoneArena."
+            hasNanoReviewCamera ->
+                "NanoReview: ${device.nrCamera}/100. Независимый тест камеры PhoneArena для этой модели пока не найден."
+            else -> "Нет независимого теста камеры для точной модели. По одним мегапикселям качество снимков не подтверждается."
         }
 
         return FactCheckReport(
