@@ -199,6 +199,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                                 seedVersion = meta.version
                                 shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version
                             },
+                            shouldReadDevices = { shouldSeed },
                             onDevices = { batch -> if (shouldSeed) repo.upsertDevices(batch) },
                             onSocs = { batch -> _socs.value = mergeSocs(_socs.value, batch) }
                         )
