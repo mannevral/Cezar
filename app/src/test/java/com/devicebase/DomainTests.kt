@@ -88,6 +88,22 @@ class SparseDeviceScoringTest {
         assertNull(testScoring.score(sparse, Category.MEMORY))
         assertNull(testScoring.score(sparse, Category.CONNECTIVITY))
         assertNull(testScoring.score(sparse, Category.BODY))
+        assertNull(testScoring.rating(sparse, RatingKind.OVERALL))
+    }
+
+    @Test
+    fun onePerfectCategoryDoesNotQualifyForOverallRanking() {
+        val batteryOnly = testDevice("battery-only").copy(
+            year = 0, soc = "Нет данных", displayInches = 0.0, resolution = "Нет данных",
+            refreshHz = null, panel = "Нет данных", peakNits = null,
+            ramGb = emptyList(), storageGb = emptyList(), batteryMah = 6000,
+            wiredW = null, wirelessW = null, cameras = emptyList(), mainCameraMp = null,
+            weightG = 0, thicknessMm = null, ip = null, has5g = null, usb = null,
+            updateYears = null
+        )
+        assertEquals(100.0, testScoring.score(batteryOnly, Category.BATTERY)!!, 0.01)
+        assertFalse(testScoring.hasOverallCoverage(batteryOnly))
+        assertNull(testScoring.rating(batteryOnly, RatingKind.OVERALL))
     }
 }
 
