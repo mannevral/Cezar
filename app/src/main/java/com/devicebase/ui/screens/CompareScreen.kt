@@ -105,6 +105,8 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
     val context = LocalContext.current
     val pad = LocalPad.current
 
+    LaunchedEffect(settings.compareIds) { vm.enrichDevices(settings.compareIds) }
+
     val selected = remember(settings.compareIds, lookupDevices) {
         settings.compareIds.mapNotNull { id -> lookupDevices.firstOrNull { it.id == id } }
     }
