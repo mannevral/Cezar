@@ -85,7 +85,7 @@ object CatalogMerger {
         sourceId == null || sourceId == "local" -> SourceKind.LOCAL.priority
         sourceId.contains("nanoreview", ignoreCase = true) -> SourceKind.PREFERRED_AGGREGATOR.priority
         sourceId.contains("gsmarena", ignoreCase = true) || sourceId.contains("kimovil", ignoreCase = true) -> SourceKind.AGGREGATOR.priority
-        sourceId.contains("official", ignoreCase = true) -> SourceKind.OFFICIAL.priority
+        sourceId.contains("official", ignoreCase = true) || sourceId == "maker" -> SourceKind.OFFICIAL.priority
         else -> SourceKind.LOCAL.priority
     }
 
