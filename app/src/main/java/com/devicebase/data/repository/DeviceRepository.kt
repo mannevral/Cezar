@@ -47,7 +47,17 @@ class DeviceRepository(
 
     /** Добавляет/обновляет устройства каталога. Данные пользователя при этом не затрагиваются. */
     suspend fun upsertDevices(devices: List<Device>) {
-        deviceDao.upsertAll(devices.map { it.toEntity() })
+        // Keep SQLite bind/transaction sizes bounded for imports containing tens of thousands of rows.
+        devices.chunked(200).forEach { batch ->
+            deviceDao.upsertAll(batch.map { it.toEntity() })
+        }
+    }
+
+    suspend fun findDevices(ids: List<String>): List<Device> {
+        if (ids.isEmpty()) return emptyList()
+        return deviceDao.findByIds(ids.distinct()).mapNotNull { row ->
+            runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
+        }
     }
 
     suspend fun deviceCount(): Int = deviceDao.count()
