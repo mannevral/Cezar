@@ -502,9 +502,20 @@ def merge_nanoreview_device(existing, incoming):
                         scores.pop(approximate_key, None)
             merged[key] = scores
             continue
+        # TechAPI's year-directory is the curated release year. Do not silently
+        # replace it with a conflicting year scraped from prose on a NanoReview page.
+        if key == "year":
+            old_year = int(merged.get("year") or 0)
+            new_year = int(value or 0)
+            if old_year and new_year and old_year != new_year:
+                note = f"Год выпуска: TechAPI — {old_year}, NanoReview — {new_year}; оставлен год каталога TechAPI."
+                notes = [x for x in (merged.get("notes"), note) if x]
+                merged["notes"] = " ".join(dict.fromkeys(notes))
+                continue
+            if old_year and not new_year:
+                continue
         # Do not let missing/placeholder NanoReview values erase valid TechAPI data.
         if value not in (None, "", [], 0, "Нет данных"):
-            # NanoReview's year is sometimes unknown (0); keep the TechAPI release year.
             merged[key] = value
     merged["sources"] = list(dict.fromkeys(
         (existing.get("sources") or []) + (incoming.get("sources") or ["NanoReview"])
