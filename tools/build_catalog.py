@@ -9,13 +9,13 @@ Wikipedia и официальные страницы производителе�
 
 Переменные окружения:
   MIN_YEAR      самый ранний год выпуска (по умолчанию 2018)
-  MAX_DEVICES   максимум устройств в каталоге, новейшие первыми (по умолчанию 8000)
+  MAX_DEVICES   максимум устройств (0 по умолчанию — без ограничения)
   TECHAPI_ZIP   путь к уже скачанному архиву (для тестов)
   OUT           куда писать результат (по умолчанию site/catalog.json)
   KIMOVIL_MAX   сколько новейших устройств опрашивать на Kimovil за один запуск (по умолчанию 1500, 0 — не опрашивать)
   KIMOVIL_DELAY пауза между запросами к Kimovil, секунд (по умолчанию 1.0)
   PREV_CATALOG_URL  адрес прошлой версии каталога: из неё переносится история цен
-Ничего не выдумывает: запись без обязательных данных пропускается, а не достраивается.
+Ничего не выдумывает: отсутствующие характеристики остаются неизвестными, но сама запись устройства сохраняется.
 """
 import json
 import os
@@ -31,15 +31,19 @@ from datetime import date
 
 ZIP_URL = "https://github.com/GetTechAPI/TechAPI/archive/HEAD.zip"
 MIN_YEAR = int(os.environ.get("MIN_YEAR", "2018"))
-MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "8000"))
+MAX_DEVICES = int(os.environ.get("MAX_DEVICES", "0"))  # 0 = unlimited
 KIMOVIL_MAX = int(os.environ.get("KIMOVIL_MAX", "1500"))
 KIMOVIL_DELAY = float(os.environ.get("KIMOVIL_DELAY", "1.0"))
 PREV_URL = os.environ.get("PREV_CATALOG_URL", "https://mannevral.github.io/Cezar/catalog.json")
 UA = {"User-Agent": "CezarDevices-catalog-builder (+https://t.me/cezarurod)"}
 OUT = os.environ.get("OUT", "site/catalog.json")
+APP_OUT = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
 MISSING = {}
 SAMPLES = []
-PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4})/([^/]+)\.json$")
+# TechAPI stores some variants directly under year/, others under year/base_model/.
+# The old 3-level regex silently discarded roughly two thirds of smartphone records.
+PATH_RE = re.compile(r"data/smartphone/([^/]+)/(\d{4}|unknown)/(?:([^/]+)/)?([^/]+)\.json$")
+SOC_PATH_RE = re.compile(r"data/soc/([^/]+)/(\d{4}|unknown)/([^/]+)\.json$")
 
 BRAND_NAMES = {
     "oneplus": "OnePlus", "poco": "POCO", "hmd": "HMD", "zte": "ZTE", "lg": "LG", "htc": "HTC",
@@ -94,6 +98,85 @@ def pretty_soc(slug):
         else:
             out.append(w.capitalize())
     return " ".join(out)
+
+
+SOC_VENDOR_NAMES = {
+    "qualcomm": "Qualcomm", "mediatek": "MediaTek", "samsung": "Samsung",
+    "apple": "Apple", "google": "Google", "huawei": "Huawei", "hisilicon": "HiSilicon",
+    "unisoc": "UNISOC", "arm": "ARM", "nvidia": "NVIDIA", "amd": "AMD",
+    "intel": "Intel", "broadcom": "Broadcom", "allwinner": "Allwinner",
+    "rockchip": "Rockchip", "amlogic": "Amlogic", "spreadtrum": "Spreadtrum",
+}
+
+
+def normalize_soc_key(name):
+    value = str(name or "").strip().lower()
+    value = re.sub(r"^(qualcomm|mediatek|samsung|apple|google|huawei|hisilicon|unisoc)\s+", "", value)
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+
+
+def convert_soc(rec, vendor_slug, year_text, file_slug):
+    """TechAPI SoC record -> app model; unknown measurements stay null/zero."""
+    name = str(rec.get("name") or pretty_soc(file_slug)).strip()
+    if not name:
+        return None
+    vendor = SOC_VENDOR_NAMES.get(vendor_slug.lower(), pretty(vendor_slug))
+    release = str(rec.get("release_date") or "")
+    release_year = int(release[:4]) if re.match(r"\d{4}", release) else 0
+    year = int(year_text) if str(year_text).isdigit() else release_year
+    cfg = rec.get("cpu_config") if isinstance(rec.get("cpu_config"), dict) else {}
+    performance = int(num(cfg.get("performance")) or 0)
+    efficiency = int(num(cfg.get("efficiency")) or 0)
+    cores = int(num(cfg.get("core_count")) or 0) or performance + efficiency
+    architecture = str(cfg.get("architecture") or "").strip()
+    clocks = [num(v) for v in (cfg.get("clocks_ghz") or [])]
+    clocks = [v for v in clocks if v and v > 0]
+    cpu = architecture or "Нет данных"
+    if performance or efficiency:
+        cpu += f" ({performance}+{efficiency} ядер)"
+    if clocks:
+        cpu += f" · до {max(clocks):g} ГГц"
+    gpu = str(rec.get("gpu_name") or "Нет данных")
+    gpu_clock = int(num(rec.get("gpu_clock_mhz")) or 0)
+    if gpu_clock and gpu != "Нет данных":
+        gpu += f" · {gpu_clock} МГц"
+    def positive_int(key):
+        value = num(rec.get(key))
+        return int(value) if value and value > 0 else None
+    source_urls = [u for u in (rec.get("source_urls") or []) if isinstance(u, str)]
+    return {
+        "name": name,
+        "vendor": vendor,
+        "nm": int(round(num(rec.get("process_nm")) or 0)),
+        "cores": cores,
+        "cpu": cpu,
+        "gpu": gpu,
+        "year": year,
+        "classIndex": 0,
+        "antutuScore": positive_int("antutu_score"),
+        "geekbenchSingle": positive_int("geekbench_single"),
+        "geekbenchMulti": positive_int("geekbench_multi"),
+        "gpuClockMhz": gpu_clock or None,
+        "gpuCores": positive_int("gpu_cores"),
+        "npuTops": num(rec.get("npu_tops")),
+        "modem": str(rec.get("modem") or ""),
+        "sourceUrls": source_urls,
+        "note": "Проверено TechAPI" if rec.get("verified") is True else "Данные TechAPI; статус проверки не подтверждён",
+    }
+
+
+def merge_soc(existing, incoming):
+    """Prefer explicitly curated manual fields, fill gaps from TechAPI, and union citations."""
+    merged = dict(existing)
+    for key, value in incoming.items():
+        if key == "sourceUrls":
+            merged[key] = list(dict.fromkeys((merged.get(key) or []) + (value or [])))
+            continue
+        current = merged.get(key)
+        missing = current in (None, "", 0, "Нет данных", [])
+        if missing and value not in (None, "", 0, "Нет данных", []):
+            merged[key] = value
+    return merged
 
 
 def name_of(v):
@@ -171,7 +254,26 @@ def find_str(flat, pattern):
     return None
 
 
-def convert(rec, brand_slug, year, file_slug):
+NON_PHONE_TERMS = re.compile(
+    r"\b(?:tablet|ipad|watch|smartwatch|camera|camcorder|action\s*cam|"
+    r"mirrorless|dslr|lens|laptop|notebook|monitor|tv|television|earbuds|headphones)\b",
+    re.I,
+)
+
+
+def is_phone_record(rec):
+    """Reject non-phone products even if a source list accidentally mixes categories."""
+    if not isinstance(rec, dict):
+        return False
+    for key in ("device_type", "product_type", "category", "form_factor", "type"):
+        value = rec.get(key)
+        if isinstance(value, str) and NON_PHONE_TERMS.search(value):
+            return False
+    identity = " ".join(str(rec.get(k) or "") for k in ("name", "slug", "model", "title"))
+    return not NON_PHONE_TERMS.search(identity)
+
+
+def convert(rec, brand_slug, year, file_slug, base_model=None):
     """Возвращает словарь устройства в формате приложения или None, если данных недостаточно."""
     flat = flatten(rec)
     disp = rec.get("display") if isinstance(rec.get("display"), dict) else {}
@@ -190,32 +292,35 @@ def convert(rec, brand_slug, year, file_slug):
         if m3:
             h_mm = h_mm or float(m3.group(1)); w_mm = w_mm or float(m3.group(2)); thick = thick or float(m3.group(3))
     # Обязательно только то, без чего устройство не имеет смысла. Частота экрана и толщина могут быть неизвестны.
-    missing = [n for n, v in (("размер экрана", size), ("разрешение", res if isinstance(res, str) else None),
-                              ("аккумулятор", mah), ("вес", weight)) if not v]
-    if missing:
-        for n in missing:
-            MISSING[n] = MISSING.get(n, 0) + 1
-        return None
+    # Missing specifications must not remove a phone from the catalog.
+    for label, value in (("размер экрана", size), ("разрешение", res), ("аккумулятор", mah), ("вес", weight)):
+        if not value:
+            MISSING[label] = MISSING.get(label, 0) + 1
     if not hz:
         MISSING["(не обязательно) частота экрана"] = MISSING.get("(не обязательно) частота экрана", 0) + 1
     if not thick:
         MISSING["(не обязательно) толщина"] = MISSING.get("(не обязательно) толщина", 0) + 1
         if len(SAMPLES) < 2:
             SAMPLES.append(sorted(flat.keys())[:60])
-    m = re.search(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", res)
-    if not m:
-        return None
+    m = re.search(r"(\d{3,5})\s*[x×]\s*(\d{3,5})", res or "")
 
-    brand = name_of(rec.get("brand")) or pretty(brand_slug)
+    brand_raw = name_of(rec.get("brand")) or brand_slug
+    brand = BRAND_NAMES.get(brand_raw.lower()) or BRAND_NAMES.get(brand_slug.lower()) or brand_raw.strip().title()
+    series = name_of(rec.get("series") or rec.get("family")) or ""
     name = (rec.get("name") or "").strip()
     if not name:
         return None
     slug = str(rec.get("slug") or file_slug)
-    if not slug.startswith(brand_slug + "-"):
-        slug = f"{brand_slug}-{slug}"
+    # Keep one canonical record per base model; memory/storage variants are merged below.
+    model_slug = str(base_model or rec.get("base_model_slug") or slug)
+    if not model_slug.startswith(brand_slug + "-"):
+        model_slug = f"{brand_slug}-{model_slug}"
+    slug = model_slug
 
     cams, main_mp = cameras(rec)
-    soc = name_of(rec.get("soc"))
+    soc_raw = rec.get("soc")
+    soc_slug = str(soc_raw.get("slug") or "") if isinstance(soc_raw, dict) else (str(soc_raw) if isinstance(soc_raw, str) and re.fullmatch(r"[a-z0-9\-]+", soc_raw) else "")
+    soc = name_of(soc_raw)
     if soc and re.fullmatch(r"[a-z0-9\-]+", soc):
         soc = pretty_soc(soc)
     os_name = rec.get("os")
@@ -224,26 +329,33 @@ def convert(rec, brand_slug, year, file_slug):
     five_g = conn.get("5g") if isinstance(conn.get("5g"), bool) else None
     refs = [u for u in (rec.get("source_urls") or []) if isinstance(u, str)][:2]
     release = str(rec.get("release_date") or "")
-    y = int(release[:4]) if re.match(r"\d{4}", release) else year
+    release_year = int(release[:4]) if re.match(r"\d{4}", release) else 0
+    # TechAPI documents the year directory as the canonical release year. Do not let
+    # an unrelated/incorrect release_date overwrite that curated directory value.
+    if year and release_year and year != release_year:
+        MISSING["release_date/path year mismatch"] = MISSING.get("release_date/path year mismatch", 0) + 1
+    y = year or release_year
 
     dev = {
         "id": slug,
         "brand": brand,
         "name": name,
-        "series": brand,
+        "series": series,
         "year": y,
         "status": "AVAILABLE",
         "soc": soc or "Нет данных",
-        "displayInches": size,
-        "resolution": f"{max(int(m.group(1)), int(m.group(2)))}x{min(int(m.group(1)), int(m.group(2)))}",
+        "_socSlug": soc_slug,
+        "displayInches": size or 0,
+        "resolution": f"{max(int(m.group(1)), int(m.group(2)))}x{min(int(m.group(1)), int(m.group(2)))}" if m else "Нет данных",
         "panel": disp.get("type") or "Нет данных",
         "ramGb": int_list(rec.get("ram_gb")),
         "storageGb": int_list(rec.get("storage_options_gb")),
-        "batteryMah": int(mah),
+        "batteryMah": int(mah or 0),
         "cameras": cams,
-        "weightG": int(round(weight)),
+        "weightG": int(round(weight or 0)),
         "os": os_full,
         "sources": ["TechAPI (CC-BY-SA 4.0)"] + refs,
+        "notes": None if rec.get("verified") is True else "Запись TechAPI не прошла полную проверку источников; сверяйте ссылки.",
         "updatedAt": str(rec.get("updated_at") or "")[:10] or date.today().isoformat(),
     }
     dev["has5g"] = five_g
@@ -334,79 +446,70 @@ def kimovil_prices(devices):
     print(f"Kimovil: цены найдены для {found}, не найдены для {missing}")
 
 
-def full_name(d):
-    n, b = d.get("name", ""), d.get("brand", "")
-    return n if n.lower().startswith(b.lower()) else f"{b} {n}"
-
-
-def nkey(d):
-    """Ключ для сопоставления одного телефона в разных источниках: бренд+название без знаков."""
-    return re.sub(r"[^a-z0-9]", "", full_name(d).lower())
-
-
-def skey(name):
-    n = re.sub(r"\(.*?\)", "", (name or "").lower()).replace("plus", "+")
-    n = re.sub(r"\b(qualcomm|mediatek|samsung|apple|google|huawei|hisilicon|unisoc|xiaomi)\b", "", n)
-    return re.sub(r"[^a-z0-9+]", "", n)
-
-
-def cross_check(a, b):
-    """Сверка ключевых параметров одного устройства по двум источникам. Возвращает (статус, пояснение) или (None, None)."""
-    same, diff = 0, []
-
-    def cmp(label, x, y, tol_abs, tol_rel, unit):
-        nonlocal same
-        if x in (None, 0) or y in (None, 0):
-            return
-        if abs(x - y) > tol_abs and abs(x - y) / max(x, y) > tol_rel:
-            diff.append(f"{label}: {x} против {y} {unit}")
-        else:
-            same += 1
-
-    cmp("аккумулятор", a.get("batteryMah"), b.get("batteryMah"), 150, 0.03, "мАч")
-    cmp("экран", a.get("displayInches"), b.get("displayInches"), 0.15, 0.02, "″")
-    cmp("вес", a.get("weightG"), b.get("weightG"), 8, 0.04, "г")
-    if diff:
-        return "conflict", "Расхождения между TechAPI и NanoReview (показаны значения TechAPI): " + "; ".join(diff)
-    if same >= 2:
-        return "confirmed", f"Совпали {same} параметров из двух независимых источников (TechAPI и NanoReview)."
-    return None, None
-
-
-def soc_vendor(n):
-    n = n.lower()
-    for key, v in (("snapdragon", "Qualcomm"), ("dimensity", "MediaTek"), ("helio", "MediaTek"), ("exynos", "Samsung"),
-                   ("tensor", "Google"), ("kirin", "Huawei"), ("xring", "Xiaomi"), ("unisoc", "UNISOC"), ("tiger", "UNISOC")):
-        if key in n:
-            return v
-    return "Apple" if re.match(r"(apple )?a\d{2}", n) else "Другой"
-
-
-def apply_soc_benchmarks(devices, rows):
-    """Бенчмарки чипов NanoReview -> устройства (если у телефона своих измерений нет) и список чипов для приложения."""
-    if not rows:
-        return []
-    by = {skey(r["name"]): r for r in rows}
-    filled = 0
-    for d in devices:
-        r = by.get(skey(d.get("soc")))
-        if not r:
+def merge_variants(existing, incoming):
+    """Collapse RAM/storage/region SKUs into one phone model without losing known options."""
+    merged = dict(existing)
+    for key in ("ramGb", "storageGb"):
+        merged[key] = sorted(set(existing.get(key) or []) | set(incoming.get(key) or []))
+    # Camera modules are complementary facts, not mutually exclusive values.
+    merged["cameras"] = list(dict.fromkeys((existing.get("cameras") or []) + (incoming.get("cameras") or [])))
+    for key, value in incoming.items():
+        if key in ("id", "ramGb", "storageGb", "cameras"):
             continue
-        d["soc"] = r["name"]
-        got = False
-        for key, val in (("antutu", r["antutu"]), ("geekbenchSingle", r["gbSingle"]), ("geekbenchMulti", r["gbMulti"])):
-            if d.get(key) in (None, 0):
-                d[key] = val
-                d.setdefault("fieldSources", {})[key] = "NanoReview (по чипу)"
-                got = True
-        filled += got
-    print(f"Бенчмарки чипов проставлены {filled} устройствам из {len(devices)}")
-    out = []
-    for r in rows:
-        out.append({"name": r["name"], "vendor": soc_vendor(r["name"]), "cores": r["cores"],
-                    "classIndex": r["rating"] if r["rating"] is not None else 0,
-                    "note": f"AnTuTu 11: {r['antutu']:,} · Geekbench 6: {r['gbSingle']}/{r['gbMulti']} (NanoReview)".replace(",", " ")})
-    return out
+        current = merged.get(key)
+        if current in (None, "", [], 0, "Нет данных") and value not in (None, "", [], 0, "Нет данных"):
+            merged[key] = value
+        elif key == "sources":
+            merged[key] = list(dict.fromkeys((existing.get(key) or []) + (incoming.get(key) or [])))
+        elif key == "benchmarks":
+            merged[key] = {**(existing.get(key) or {}), **(incoming.get(key) or {})}
+    merged["sources"] = list(dict.fromkeys((existing.get("sources") or []) + (incoming.get("sources") or [])))
+    return merged
+
+
+def merge_nanoreview_device(existing, incoming):
+    """NanoReview is authoritative for populated phone specs; TechAPI fills gaps.
+
+    Memory variants and camera modules are complementary and are unioned.
+    Confirmed benchmark values are never replaced by approximate ones.
+    """
+    merged = dict(existing)
+    for key, value in incoming.items():
+        if key in ("id", "sources", "updatedAt"):
+            continue
+        if key in ("ramGb", "storageGb") and isinstance(value, list):
+            merged[key] = sorted(set(merged.get(key) or []) | set(value))
+            continue
+        if key == "cameras" and isinstance(value, list):
+            # Keep all modules; NanoReview modules are appended first to make its
+            # representation authoritative where both sources describe the same lens.
+            merged[key] = list(dict.fromkeys(value + (merged.get(key) or [])))
+            continue
+        if key == "benchmarks" and isinstance(value, dict):
+            scores = dict(merged.get(key) or {})
+            for score_key, score_value in value.items():
+                if score_key.endswith("Approximate"):
+                    base_key = score_key.removesuffix("Approximate")
+                    if base_key not in scores or scores.get(base_key + "Approximate") == "true":
+                        scores[score_key] = score_value
+                    continue
+                approximate_key = score_key + "Approximate"
+                incoming_approximate = value.get(approximate_key) == "true"
+                existing_approximate = scores.get(approximate_key) == "true"
+                if not incoming_approximate or existing_approximate or score_key not in scores:
+                    scores[score_key] = score_value
+                    if not incoming_approximate:
+                        scores.pop(approximate_key, None)
+            merged[key] = scores
+            continue
+        # Do not let missing/placeholder NanoReview values erase valid TechAPI data.
+        if value not in (None, "", [], 0, "Нет данных"):
+            # NanoReview's year is sometimes unknown (0); keep the TechAPI release year.
+            merged[key] = value
+    merged["sources"] = list(dict.fromkeys(
+        (existing.get("sources") or []) + (incoming.get("sources") or ["NanoReview"])
+    ))
+    return merged
 
 
 def main():
@@ -419,14 +522,28 @@ def main():
             while chunk := r.read(1 << 20):
                 f.write(chunk)
 
-    seen, skipped, total = {}, 0, 0
+    seen, soc_seen, soc_names_by_slug, skipped, total = {}, {}, {}, 0, 0
     with zipfile.ZipFile(path) as z:
         for info in z.infolist():
+            sm = SOC_PATH_RE.search(info.filename)
+            if sm:
+                vendor_slug, soc_year, soc_slug = sm.groups()
+                try:
+                    soc_record = json.loads(z.read(info))
+                    converted_soc = convert_soc(soc_record, vendor_slug, soc_year, soc_slug)
+                except Exception:
+                    converted_soc = None
+                if converted_soc:
+                    key = normalize_soc_key(converted_soc["name"])
+                    soc_seen[key] = merge_soc(soc_seen.get(key, {}), converted_soc)
+                    soc_names_by_slug[str(soc_record.get("slug") or soc_slug)] = converted_soc["name"]
+                continue
             m = PATH_RE.search(info.filename)
             if not m:
                 continue
-            brand_slug, year, file_slug = m.group(1), int(m.group(2)), m.group(3)
-            if year < MIN_YEAR:
+            brand_slug, year_text, base_model, file_slug = m.groups()
+            year = int(year_text) if year_text.isdigit() else 0
+            if year and year < MIN_YEAR:
                 continue
             total += 1
             try:
@@ -434,59 +551,59 @@ def main():
             except Exception:
                 skipped += 1
                 continue
-            dev = convert(rec, brand_slug, year, file_slug) if isinstance(rec, dict) else None
-            if dev is None:
+            if not is_phone_record(rec):
                 skipped += 1
                 continue
-            seen.setdefault(dev["id"], dev)
+            dev = convert(rec, brand_slug, year, file_slug, base_model)
+            if dev is None or (dev["year"] and dev["year"] < MIN_YEAR):
+                skipped += 1
+                continue
+            if dev["id"] in seen:
+                seen[dev["id"]] = merge_variants(seen[dev["id"]], dev)
+            else:
+                seen[dev["id"]] = dev
+
+    # Resolve smartphone SoC slugs to canonical names from TechAPI SoC records.
+    for device in seen.values():
+        soc_slug = device.pop("_socSlug", "")
+        if soc_slug in soc_names_by_slug:
+            device["soc"] = soc_names_by_slug[soc_slug]
 
     if SAMPLES:
         print("Образец названий полей у записей без толщины (для отладки): " + "; ".join(", ".join(x) for x in SAMPLES))
     if MISSING:
-        print("Чего не хватило пропущенным записям (одна запись может быть в нескольких строках): "
+        print("Отсутствующие характеристики (не являются причиной удаления устройства): "
               + ", ".join(f"{k}: {v}" for k, v in sorted(MISSING.items(), key=lambda kv: -kv[1])))
-    devices = sorted(seen.values(), key=lambda d: (-d["year"], d["brand"], d["name"]))[:MAX_DEVICES]
+    devices = sorted(seen.values(), key=lambda d: (-d["year"], d["brand"], d["name"]))
+    if MAX_DEVICES > 0:
+        devices = devices[:MAX_DEVICES]
     print(f"Записей с {MIN_YEAR} года: {total}; пропущено из-за нехватки данных: {skipped}; в каталоге: {len(devices)}")
     if not devices:
         print("ОШИБКА: ни одной подходящей записи. Формат данных источника мог измениться.", file=sys.stderr)
         sys.exit(1)
 
-    # NanoReview: новинки, которых нет в TechAPI, оценки, бенчмарки и сверка характеристик двух источников.
-    socs_out = []
+    # NanoReview is the primary source for populated specifications and review scores.
+    # TechAPI remains a fallback for fields NanoReview does not provide.
     if os.environ.get("NANO_ENABLED", "1") == "1":
         try:
             sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
             import nanoreview
             by_id = {d["id"]: d for d in devices}
-            by_key = {}
-            for d in devices:
-                by_key.setdefault(nkey(d), d)
-            added = confirmed = conflicts = 0
+            added = 0
             for nd in nanoreview.collect():
-                cur = by_id.get(nd["id"]) or by_key.get(nkey(nd))
+                cur = by_id.get(nd["id"])
                 if cur is None:
                     devices.append(nd)
                     by_id[nd["id"]] = nd
-                    by_key.setdefault(nkey(nd), nd)
                     added += 1
                     continue
-                status, note = cross_check(cur, nd)
-                if status:
-                    cur["verification"], cur["verifyNote"] = status, note
-                    confirmed += status == "confirmed"
-                    conflicts += status == "conflict"
-                for k, v in nd.items():
-                    if k in ("sources", "updatedAt", "id"):
-                        continue
-                    if cur.get(k) in (None, "", [], "Нет данных"):
-                        cur[k] = v
-                    elif k in ("antutu", "geekbenchSingle", "geekbenchMulti") or k.startswith("nr"):
-                        cur[k] = v
-                cur["sources"] = list(dict.fromkeys(cur.get("sources", []) + ["NanoReview"]))
-            print(f"NanoReview: добавлено новых устройств {added}; сверено совпало {confirmed}, расходится {conflicts}")
-            socs_out = apply_soc_benchmarks(devices, nanoreview.collect_socs())
+                merged = merge_nanoreview_device(cur, nd)
+                cur.clear()
+                cur.update(merged)
+            print(f"NanoReview: добавлено новых устройств {added}; характеристики NanoReview имеют приоритет")
             devices.sort(key=lambda d: (-d["year"], d["brand"], d["name"]))
-            devices = devices[:MAX_DEVICES]
+            if MAX_DEVICES > 0:
+                devices = devices[:MAX_DEVICES]
         except Exception as e:  # сбор данных NanoReview не должен ронять всю сборку
             print(f"NanoReview пропущен из-за ошибки: {e}")
 
@@ -495,13 +612,30 @@ def main():
     if os.path.exists(manual_path):
         with open(manual_path, encoding="utf-8") as f:
             have = {d["id"] for d in devices}
-            extra = [d for d in json.load(f) if d.get("id") not in have]
+            extra = [d for d in json.load(f) if d.get("id") not in have and is_phone_record(d)]
         devices = extra + devices
         print(f"Ручных дополнений: {len(extra)}")
     kimovil_prices(devices)
 
+    socs_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "socs.json")
+    try:
+        with open(socs_path, encoding="utf-8") as f:
+            manual_socs = json.load(f)
+    except (OSError, ValueError) as e:
+        print(f"Ручные дополнения SoC не загружены ({e}); продолжаю с TechAPI.")
+        manual_socs = []
+    merged_socs = {}
+    for item in manual_socs:
+        if isinstance(item, dict) and item.get("name"):
+            key = normalize_soc_key(item["name"])
+            merged_socs[key] = merge_soc(merged_socs.get(key, {}), item)
+    for key, item in soc_seen.items():
+        merged_socs[key] = merge_soc(merged_socs.get(key, {}), item)
+    socs = sorted(merged_socs.values(), key=lambda s: (-int(s.get("year") or 0), s.get("vendor", ""), s.get("name", "")))
+    print(f"SoC: загружено из TechAPI {len(soc_seen)}, всего в справочнике {len(socs)}")
+
     payload = {
-        "version": int(date.today().strftime("%Y%m%d")),
+        "version": int(time.time() // 60),
         "sourceId": "techapi",
         "sourceName": "TechAPI (CC-BY-SA 4.0)",
         "sourceKind": "AGGREGATOR",
@@ -509,12 +643,17 @@ def main():
         "source": "Data from TechAPI (https://github.com/GetTechAPI/TechAPI), CC-BY-SA 4.0. "
                   "Записи собраны из Wikipedia и официальных страниц производителей. Цены: Kimovil. Поля без данных оставлены пустыми.",
         "devices": devices,
-        "socs": socs_out,
+        "socs": socs,
     }
     os.makedirs(os.path.dirname(OUT) or ".", exist_ok=True)
     with open(OUT, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Записано {OUT} ({os.path.getsize(OUT) // 1024} КБ)")
+    if APP_OUT and os.path.abspath(APP_OUT) != os.path.abspath(OUT):
+        os.makedirs(os.path.dirname(APP_OUT) or ".", exist_ok=True)
+        with open(APP_OUT, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+        print(f"Встроенный каталог обновлён: {APP_OUT} ({os.path.getsize(APP_OUT) // 1024} КБ)")
 
 
 if __name__ == "__main__":
