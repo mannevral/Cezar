@@ -28,7 +28,7 @@ NanoReview Score
         self.assertEqual(device["soc"], "Apple A13 Bionic")
 
     def test_release_year_can_be_on_the_next_text_line(self):
-        text = "Apple iPhone 11\\nRelease date\\nSeptember 2019"
+        text = "Apple iPhone 11\nRelease date\nSeptember 2019"
         device = nanoreview.parse_phone(text, "apple", "apple-iphone-11")
         self.assertEqual(device["year"], 2019)
 
