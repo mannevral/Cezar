@@ -18,7 +18,7 @@ import androidx.paging.PagingSource
 import kotlinx.coroutines.flow.Flow
 
 /** Устройство хранится как JSON + несколько индексируемых колонок. Это упрощает обновление схемы данных. */
-@Entity(tableName = "devices")
+@Entity(tableName = "devices", indices = [Index(value = ["brand", "year"]), Index(value = ["year"])])
 data class DeviceEntity(
     @PrimaryKey val id: String,
     val brand: String,
@@ -42,7 +42,8 @@ data class DeviceEntity(
     val nrScore: Int? = null,
     val nrPerformance: Int? = null,
     val nrCamera: Int? = null,
-    val mainCameraMp: Int? = null
+    val mainCameraMp: Int? = null,
+    val soc: String = "Нет данных"
 )
 
 @Entity(tableName = "user_data")
@@ -99,7 +100,7 @@ interface DeviceDao {
 
     @Query("""
         SELECT * FROM devices
-        WHERE (:query = '' OR brand LIKE '%' || :query || '%' OR name LIKE '%' || :query || '%' OR id LIKE '%' || :query || '%')
+        WHERE (:query = '' OR brand LIKE '%' || :query || '%' OR name LIKE '%' || :query || '%' OR id LIKE '%' || :query || '%' OR soc LIKE '%' || :query || '%')
           AND (:brandsCsv = '' OR instr(',' || :brandsCsv || ',', ',' || brand || ',') > 0)
           AND (:yearFrom IS NULL OR year >= :yearFrom)
           AND (:maxPrice IS NULL OR (launchPriceUsd IS NOT NULL AND launchPriceUsd <= :maxPrice))
@@ -115,6 +116,12 @@ interface DeviceDao {
           AND (:onlyWireless = 0 OR wirelessW > 0)
           AND (:osFilter = '' OR (:osFilter = 'iOS' AND os LIKE 'iOS%') OR (:osFilter = 'Android' AND os NOT LIKE 'iOS%'))
           AND (:framesCsv = '' OR instr(',' || :framesCsv || ',', ',' || frame || ',') > 0)
+          AND (:socVendorsCsv = '' OR
+              (instr(',' || :socVendorsCsv || ',', ',Qualcomm,') > 0 AND (soc LIKE '%Snapdragon%' OR soc LIKE '%Qualcomm%')) OR
+              (instr(',' || :socVendorsCsv || ',', ',MediaTek,') > 0 AND (soc LIKE '%Dimensity%' OR soc LIKE '%Helio%' OR soc LIKE '%MediaTek%')) OR
+              (instr(',' || :socVendorsCsv || ',', ',Apple,') > 0 AND (soc LIKE '%Apple%' OR soc LIKE 'A%')) OR
+              (instr(',' || :socVendorsCsv || ',', ',Samsung,') > 0 AND soc LIKE '%Exynos%') OR
+              (instr(',' || :socVendorsCsv || ',', ',Google,') > 0 AND soc LIKE '%Tensor%'))
           AND (:resolutionMin IS NULL OR CAST(substr(resolution, instr(resolution, 'x') + 1) AS INTEGER) >= :resolutionMin)
         ORDER BY
           CASE WHEN :sort = 'PRICE_ASC' THEN launchPriceUsd END ASC,
@@ -134,7 +141,7 @@ interface DeviceDao {
         minInches: Double?, maxInches: Double?, minRefresh: Int?,
         minRam: Int?, minStorage: Int?, minBattery: Int?, minWired: Double?,
         onlyIp: Boolean, only5g: Boolean, onlyWireless: Boolean, osFilter: String,
-        framesCsv: String, resolutionMin: Int?, sort: String
+        framesCsv: String, socVendorsCsv: String, resolutionMin: Int?, sort: String
     ): PagingSource<Int, DeviceEntity>
 
     @Query("SELECT DISTINCT brand FROM devices ORDER BY brand COLLATE NOCASE")
@@ -218,7 +225,7 @@ interface ComparisonDao {
 
 @Database(
     entities = [DeviceEntity::class, UserDataEntity::class, SavedComparisonEntity::class, DeviceRatingEntity::class, RatingCacheStateEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -260,6 +267,12 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE devices ADD COLUMN soc TEXT NOT NULL DEFAULT 'Нет данных'")
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -268,7 +281,7 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "devicebase.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
     }
 }
