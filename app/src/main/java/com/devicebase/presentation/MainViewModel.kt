@@ -209,6 +209,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun devicesByIds(ids: List<String>): Flow<List<Device>> =
+        flow { emit(repo.findDevices(ids)) }.flowOn(Dispatchers.IO)
+
+    fun pagedSearch(query: String): Flow<PagingData<Device>> =
+        repo.pagedDevices(CatalogFilter(query = query), SortOption.NEWEST)
+
     fun observeDevice(id: String): Flow<Device?> = repo.observeDevice(id)
 
     fun devicesBySeries(brand: String, series: String): Flow<List<Device>> =
