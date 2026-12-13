@@ -69,17 +69,25 @@ object Normalizer {
 
 /** Проверка правдоподобия. Устройство с ошибками не попадает в базу. */
 object Validator {
+    private val nonPhoneProduct = Regex(
+        "\\b(?:tablet|ipad|watch|smartwatch|camera|camcorder|action\\s*cam|mirrorless|dslr|lens|laptop|notebook|monitor|television|earbuds|headphones)\\b",
+        RegexOption.IGNORE_CASE
+    )
+
+    fun isPhone(d: Device): Boolean = !nonPhoneProduct.containsMatchIn("${d.name} ${d.series}")
+
     fun validate(d: Device, currentYear: Int = java.time.LocalDate.now().year): List<String> {
         val problems = mutableListOf<String>()
+        if (!isPhone(d)) problems += "это не смартфон"
         if (d.id.isBlank()) problems += "пустой id"
         if (d.brand.isBlank() || d.name.isBlank()) problems += "нет бренда или названия"
-        if (d.year !in 2005..(currentYear + 1)) problems += "год ${d.year} вне диапазона"
-        if (d.displayInches !in 3.0..11.5) problems += "диагональ ${d.displayInches}″ вне диапазона"
+        if (d.year != 0 && d.year !in 2005..(currentYear + 1)) problems += "год ${d.year} вне диапазона"
+        if (d.displayInches != 0.0 && d.displayInches !in 3.0..11.5) problems += "диагональ ${d.displayInches}″ вне диапазона"
         d.refreshHz?.let { if (it !in 30..250) problems += "частота $it Гц вне диапазона" }
-        if (d.batteryMah !in 1000..12000) problems += "аккумулятор ${d.batteryMah} мАч вне диапазона"
-        if (d.weightG !in 80..800) problems += "вес ${d.weightG} г вне диапазона"
+        if (d.batteryMah != 0 && d.batteryMah !in 1000..12000) problems += "аккумулятор ${d.batteryMah} мАч вне диапазона"
+        if (d.weightG != 0 && d.weightG !in 80..800) problems += "вес ${d.weightG} г вне диапазона"
         d.thicknessMm?.let { if (it !in 1.0..25.0) problems += "толщина $it мм вне диапазона" }
-        if (!Regex("\\d{3,5}x\\d{3,5}").matches(d.resolution)) problems += "разрешение «${d.resolution}» не распознано"
+        if (d.resolution != "Нет данных" && !Regex("\\d{3,5}x\\d{3,5}").matches(d.resolution)) problems += "разрешение «${d.resolution}» не распознано"
         d.wiredW?.let { if (it < 0 || it > 300) problems += "зарядка $it Вт вне диапазона" }
         d.launchPriceUsd?.let { if (it <= 0 || it > 5000) problems += "цена \$$it вне диапазона" }
         return problems
