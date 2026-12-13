@@ -540,35 +540,6 @@ private fun SizesTab(devices: List<Device>) {
     val maxW = devices.maxOf { it.weightG }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-        item { SectionTitle("Размеры в реальном масштабе") }
-        item {
-            if (sized.isEmpty()) {
-                Text("Нет данных о размерах", Modifier.padding(pad))
-            } else {
-                Row(
-                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    sized.forEach { d ->
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                Modifier.width((d.widthMm!! * dpPerMm).dp).height((d.heightMm!! * dpPerMm).dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(brandColor(d.brand).copy(alpha = 0.85f))
-                            )
-                            Text(d.name, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, modifier = Modifier.width(90.dp))
-                            Text("${d.heightMm!!.fmt(1)}×${d.widthMm!!.fmt(1)} мм", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                Text(
-                    "Масштаб 1:1 по физической плотности экрана вашего телефона.",
-                    Modifier.padding(horizontal = pad, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
         item { SectionTitle("Толщина") }
         items(devices) { d ->
             Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
