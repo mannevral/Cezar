@@ -401,31 +401,45 @@ def parse_soc_rows(page):
 
 
 def collect_socs(log=print):
-    """Рейтинг процессоров NanoReview: AnTuTu, Geekbench 6 и оценка для каждого чипа."""
+    """Fetch the complete NanoReview processor ranking until pagination ends."""
     rp = urllib.robotparser.RobotFileParser()
     try:
-        rp.parse(_get(BASE + "/robots.txt").splitlines())
+        robots_text = _get(BASE + "/robots.txt")
+        rp.parse(robots_text.splitlines())
     except Exception as e:
         log(f"NanoReview (процессоры): robots.txt не прочитан ({e}); пропускаю.")
         return []
-    out = {}
-    for page_no in range(1, 8):
+    out, blocked = {}, 0
+    page_no = 1
+    while MAX_SOC_PAGES <= 0 or page_no <= MAX_SOC_PAGES:
         url = f"{BASE}/en/soc-list/rating" + ("" if page_no == 1 else f"?page={page_no}")
         if not (rp.can_fetch(UA["User-Agent"], url) or rp.can_fetch("*", url)):
-            log(f"NanoReview: {url} запрещён robots.txt, пропускаю")
+            log(f"NanoReview: {url} запрещён robots.txt, останавливаю список процессоров")
             break
         try:
             page = _get(url)
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                blocked += 1
+                if blocked >= 3:
+                    log(f"NanoReview (процессоры): HTTP {e.code}, остановка без обхода ограничений")
+                    break
+            else:
+                log(f"NanoReview (процессоры): {url}: HTTP {e.code}")
+            break
         except Exception as e:
             log(f"NanoReview (процессоры): {url}: {e}")
             break
         rows = parse_soc_rows(page)
-        if not rows:
-            if page_no == 1:
-                log("ВНИМАНИЕ: таблица процессоров не разобрана. Начало текста: " + to_text(page)[:500].replace("\n", " | "))
+        new_count = 0
+        for row in rows:
+            if row["slug"] not in out:
+                out[row["slug"]] = row
+                new_count += 1
+        if not rows or new_count == 0:
             break
-        for r in rows:
-            out.setdefault(r["slug"], r)
+        blocked = 0
+        page_no += 1
         time.sleep(DELAY)
-    log(f"NanoReview: процессоров получено {len(out)}")
+    log(f"NanoReview: процессоров получено {len(out)} (страниц рейтинга: {page_no - 1})")
     return list(out.values())
