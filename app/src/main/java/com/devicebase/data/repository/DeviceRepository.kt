@@ -12,6 +12,7 @@ import com.devicebase.data.local.UserDao
 import com.devicebase.data.local.UserDataEntity
 import com.devicebase.domain.model.Device
 import com.devicebase.data.source.CatalogBrandPolicy
+import com.devicebase.data.source.Normalizer
 import com.devicebase.domain.model.CatalogFilter
 import com.devicebase.domain.model.SortOption
 import com.devicebase.domain.usecase.RatingKind
@@ -57,7 +58,7 @@ class DeviceRepository(
 
     /** Добавляет/обновляет устройства каталога. Данные пользователя при этом не затрагиваются. */
     suspend fun upsertDevices(devices: List<Device>) {
-        val supported = devices.filter { CatalogBrandPolicy.isSupported(it.brand) }
+        val supported = devices.map { Normalizer.normalize(it) }.filter { CatalogBrandPolicy.isSupported(it.brand) }
         if (supported.isEmpty()) return
         ratingBuildMutex.withLock {
             // Any catalog mutation invalidates materialized ranking indexes, but only
