@@ -89,6 +89,8 @@ data class DeviceRatingRow(
     val ratingValue: Double
 )
 
+data class BrandCountRow(val brand: String, val count: Int)
+
 @Dao
 interface DeviceDao {
     @Query("SELECT * FROM devices")
@@ -155,6 +157,21 @@ interface DeviceDao {
 
     @Query("SELECT COALESCE(MAX(year), 0) FROM devices")
     suspend fun maxYear(): Int
+
+    @Query("SELECT * FROM devices ORDER BY year DESC, brand COLLATE NOCASE, name COLLATE NOCASE LIMIT :limit")
+    suspend fun topNewest(limit: Int): List<DeviceEntity>
+
+    @Query("SELECT brand, COUNT(*) AS count FROM devices GROUP BY brand ORDER BY count DESC, brand COLLATE NOCASE")
+    suspend fun brandCounts(): List<BrandCountRow>
+
+    @Query("""
+        SELECT devices.*, device_ratings.value AS ratingValue
+        FROM devices INNER JOIN device_ratings ON devices.id = device_ratings.deviceId
+        WHERE device_ratings.kind = :kind
+        ORDER BY device_ratings.value DESC, devices.year DESC
+        LIMIT :limit
+    """)
+    suspend fun topRatingRows(kind: String, limit: Int): List<DeviceRatingRow>
 
     @Query("SELECT * FROM devices ORDER BY id LIMIT :limit OFFSET :offset")
     suspend fun pageAll(offset: Int, limit: Int): List<DeviceEntity>
