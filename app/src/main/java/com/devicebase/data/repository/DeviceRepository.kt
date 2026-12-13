@@ -7,6 +7,13 @@ import com.devicebase.data.local.SavedComparisonEntity
 import com.devicebase.data.local.UserDao
 import com.devicebase.data.local.UserDataEntity
 import com.devicebase.domain.model.Device
+import com.devicebase.domain.model.CatalogFilter
+import com.devicebase.domain.model.SortOption
+import androidx.paging.Pager
+import androidx.paging.PagingConfig
+import androidx.paging.PagingData
+import androidx.paging.map
+import kotlinx.coroutines.flow.map
 import com.devicebase.domain.model.SavedComparison
 import com.devicebase.domain.model.UserData
 import kotlinx.coroutines.flow.Flow
@@ -46,6 +53,41 @@ class DeviceRepository(
         }
     }
 
+    fun pagedDevices(filter: CatalogFilter, sort: SortOption): kotlinx.coroutines.flow.Flow<PagingData<Device>> {
+        val os = when (filter.os) { "Android" -> "Android"; "iOS" -> "iOS"; else -> "" }
+        return Pager(
+            config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, enablePlaceholders = false)
+        ) {
+            deviceDao.paging(
+                query = filter.query.trim(),
+                brandsCsv = filter.brands.joinToString(","),
+                yearFrom = filter.yearFrom,
+                maxPrice = filter.maxPriceUsd,
+                minInches = filter.minInches,
+                maxInches = filter.maxInches,
+                minRefresh = filter.minRefreshHz,
+                minRam = filter.minRamGb,
+                minStorage = filter.minStorageGb,
+                minBattery = filter.minBatteryMah,
+                minWired = filter.minWiredW?.toDouble(),
+                onlyIp = filter.onlyIp,
+                only5g = filter.only5g,
+                onlyWireless = filter.onlyWireless,
+                osFilter = os,
+                framesCsv = filter.frames.joinToString(","),
+                resolutionMin = filter.resolutionMinHeight,
+                sort = sort.name
+            )
+        }.flow.map { page ->
+            page.mapNotNull { row ->
+                runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
+            }
+        }
+    }
+
+    suspend fun brands(): List<String> = deviceDao.brands()
+    suspend fun maxYear(): Int = deviceDao.maxYear()
+
     suspend fun findDevices(ids: List<String>): List<Device> {
         if (ids.isEmpty()) return emptyList()
         return deviceDao.findByIds(ids.distinct()).mapNotNull { row ->
@@ -80,7 +122,16 @@ class DeviceRepository(
     }
 
     private fun Device.toEntity() =
-        DeviceEntity(id = id, brand = brand, name = name, year = year, json = json.encodeToString(Device.serializer(), this))
+        DeviceEntity(
+            id = id, brand = brand, name = name, year = year,
+            json = json.encodeToString(Device.serializer(), this),
+            launchPriceUsd = launchPriceUsd, displayInches = displayInches, refreshHz = refreshHz,
+            maxRam = maxRam, maxStorage = maxStorage, batteryMah = batteryMah,
+            wiredW = wiredW, wirelessW = wirelessW, ip = ip, has5g = has5g,
+            os = os, frame = frame, resolution = resolution, antutu = antutu,
+            nrScore = nrScore, nrPerformance = nrPerformance, nrCamera = nrCamera,
+            mainCameraMp = mainCameraMp
+        )
 }
 
 fun UserDataEntity.toDomain() = UserData(deviceId, favorite, owned, wishlist, note, lastViewed)
