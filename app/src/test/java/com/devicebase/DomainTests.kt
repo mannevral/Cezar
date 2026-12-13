@@ -13,7 +13,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class ScoringTest {
+class DomainScoringTest {
 
     @Test
     fun batteryScoreScalesWithCapacity() {
@@ -30,11 +30,42 @@ class ScoringTest {
     }
 
     @Test
-    fun performanceUsesSocClassAndRam() {
-        val fast = testScoring.score(testDevice("f", soc = "FastChip", ram = listOf(16)), Category.PERFORMANCE)!!
-        val slow = testScoring.score(testDevice("s", soc = "SlowChip", ram = listOf(4)), Category.PERFORMANCE)!!
-        assertTrue(fast > slow)
-        assertEquals(95 * 0.85 + 15, fast, 0.01)
+    fun performanceRequiresMeasuredBenchmarksInsteadOfSocClassOrRam() {
+        assertNull(testScoring.score(testDevice("unknown", soc = "FastChip", ram = listOf(16)), Category.PERFORMANCE))
+        val measured = testDevice("measured").copy(antutu = 1_500_000, geekbenchSingle = 1_750, geekbenchMulti = 6_000)
+        assertEquals(50.0, testScoring.score(measured, Category.PERFORMANCE)!!, 0.01)
+    }
+
+    @Test
+    fun cameraRatingDoesNotInferQualityFromMegapixelsOrLensCount() {
+        assertNull(testScoring.score(testDevice("camera"), Category.CAMERA))
+        val reviewed = testDevice("reviewed").copy(benchmarks = mapOf("cameraScore" to "87"))
+        assertEquals(87.0, testScoring.score(reviewed, Category.CAMERA)!!, 0.01)
+    }
+
+    @Test
+    fun cameraScoringDoesNotDependOnBrand() {
+        val sameEvidence = listOf("Apple", "Samsung", "vivo", "Xiaomi").mapIndexed { index, brand ->
+            testDevice("brand-$index", brand = brand).copy(benchmarks = mapOf("cameraScore" to "88"))
+        }
+        assertTrue(sameEvidence.map { testScoring.score(it, Category.CAMERA) }.distinct().size == 1)
+    }
+
+    @Test
+    fun approximateCameraScoresAreNotRankingEvidence() {
+        val approximate = testDevice("approximate").copy(
+            benchmarks = mapOf("cameraScore" to "99", "cameraScoreApproximate" to "true")
+        )
+        val confirmed = testDevice("confirmed").copy(benchmarks = mapOf("cameraScore" to "86"))
+        assertNull(testScoring.score(approximate, Category.CAMERA))
+        assertEquals(86.0, testScoring.score(confirmed, Category.CAMERA)!!, 0.01)
+    }
+
+    @Test
+    fun incompleteSpecificationsDoNotBecomeZeroScores() {
+        val incomplete = testDevice("partial").copy(displayInches = 0.0, batteryMah = 0, weightG = 0, resolution = "Нет данных", refreshHz = null, peakNits = null, panel = "Нет данных")
+        assertNull(testScoring.score(incomplete, Category.BATTERY))
+        assertNull(testScoring.score(incomplete, Category.DISPLAY))
     }
 
     @Test
@@ -58,8 +89,8 @@ class ScoringTest {
 
     @Test
     fun compactnessFavoursSmallLightPhones() {
-        val compact = testScoring.compactness(testDevice("c", inches = 5.8, weight = 150))
-        val big = testScoring.compactness(testDevice("b", inches = 6.9, weight = 230))
+        val compact = testScoring.compactness(testDevice("c", inches = 5.8, weight = 150))!!
+        val big = testScoring.compactness(testDevice("b", inches = 6.9, weight = 230))!!
         assertTrue(compact > big)
     }
 
@@ -146,8 +177,10 @@ class FinderTest {
             listOf(enduring, fast), FinderCriteria(weights = weights(Focus.BATTERY to 1f)), testScoring
         )
         assertEquals("x", byBattery.first().device.id)
+        val measuredEnduring = enduring.copy(benchmarks = mapOf("nanoReviewPerformance" to "30"))
+        val measuredFast = fast.copy(benchmarks = mapOf("nanoReviewPerformance" to "90"))
         val byPerformance = SmartphoneFinder.find(
-            listOf(enduring, fast), FinderCriteria(weights = weights(Focus.PERFORMANCE to 1f)), testScoring
+            listOf(measuredEnduring, measuredFast), FinderCriteria(weights = weights(Focus.PERFORMANCE to 1f)), testScoring
         )
         assertEquals("y", byPerformance.first().device.id)
     }
@@ -167,6 +200,19 @@ class FinderTest {
             listOf(enduring, fast, other), FinderCriteria(brands = setOf("Other"), minRamGb = 12), testScoring
         )
         assertEquals(listOf("z"), result.map { it.device.id })
+    }
+
+    @Test
+    fun finderKeepsPhonesWithUnknownMemoryButMarksItUnverified() {
+        val unknownMemory = testDevice("unknown-memory").copy(ramGb = emptyList(), storageGb = emptyList())
+        val result = SmartphoneFinder.find(
+            listOf(unknownMemory),
+            FinderCriteria(minRamGb = 8, minStorageGb = 256, weights = weights(Focus.BATTERY to 1f)),
+            testScoring
+        )
+        assertEquals(1, result.size)
+        assertTrue(result.single().unmet.any { it.contains("память неизвестна") })
+        assertTrue(result.single().unmet.any { it.contains("накопителя неизвестен") })
     }
 
     @Test
