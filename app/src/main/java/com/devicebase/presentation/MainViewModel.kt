@@ -76,6 +76,7 @@ const val MAX_COMPARE = 5
 private const val TAG = "CezarDevices"
 private const val SOC_CACHE = "socs_remote.json"
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private val json = AppJson.instance
