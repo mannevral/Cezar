@@ -3,6 +3,7 @@ package com.devicebase.data.repository
 import com.devicebase.data.local.ComparisonDao
 import com.devicebase.data.local.DeviceDao
 import com.devicebase.data.local.DeviceEntity
+import com.devicebase.data.local.BrandCountRow
 import com.devicebase.data.local.DeviceRatingEntity
 import com.devicebase.data.local.RatingCacheStateEntity
 import com.devicebase.data.local.SavedComparisonEntity
@@ -101,6 +102,18 @@ class DeviceRepository(
 
     suspend fun brands(): List<String> = deviceDao.brands()
     suspend fun maxYear(): Int = deviceDao.maxYear()
+    suspend fun brandCounts(): List<BrandCountRow> = deviceDao.brandCounts()
+
+    suspend fun topNewest(limit: Int): List<Device> = deviceDao.topNewest(limit).mapNotNull { row ->
+        runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
+    }
+
+    suspend fun topRated(kind: RatingKind, scoring: Scoring, limit: Int): List<Device> {
+        ensureRatingIndex(kind, scoring)
+        return deviceDao.topRatingRows(kind.name, limit).mapNotNull { row ->
+            runCatching { json.decodeFromString(Device.serializer(), row.device.json) }.getOrNull()
+        }
+    }
 
     data class RatedDevice(val device: Device, val value: Double)
 
@@ -144,10 +157,12 @@ class DeviceRepository(
     }
 
     suspend fun findDevices(ids: List<String>): List<Device> {
-        if (ids.isEmpty()) return emptyList()
-        return deviceDao.findByIds(ids.distinct()).mapNotNull { row ->
+        val orderedIds = ids.distinct()
+        if (orderedIds.isEmpty()) return emptyList()
+        val byId = deviceDao.findByIds(orderedIds).mapNotNull { row ->
             runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
-        }
+        }.associateBy { it.id }
+        return orderedIds.mapNotNull { byId[it] }
     }
 
     suspend fun deviceCount(): Int = deviceDao.count()
