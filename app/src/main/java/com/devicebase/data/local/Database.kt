@@ -251,7 +251,7 @@ interface DeviceDao {
           AND (:yearFrom IS NULL OR devices.year >= :yearFrom)
           AND (:minPrice IS NULL OR (devices.launchPriceUsd IS NOT NULL AND devices.launchPriceUsd >= :minPrice))
           AND (:maxPrice IS NULL OR (devices.launchPriceUsd IS NOT NULL AND devices.launchPriceUsd <= :maxPrice))
-          AND (:kind != 'COMPACT' OR (devices.year >= 2020 AND devices.displayInches BETWEEN 4.5 AND 7.5 AND devices.weightG > 0 AND (devices.os LIKE 'Android%' OR devices.os LIKE 'iOS%')))
+          AND (:kind != 'COMPACT' OR (devices.year >= 2020 AND devices.displayInches BETWEEN 4.5 AND 7.5 AND (devices.os LIKE 'Android%' OR devices.os LIKE 'iOS%')))
         ORDER BY
           CASE WHEN :ascending = 1 THEN device_ratings.value END ASC,
           CASE WHEN :ascending = 0 THEN device_ratings.value END DESC,
