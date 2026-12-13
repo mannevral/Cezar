@@ -1,36 +1,84 @@
-name: Update catalog
+name: Update smartphone catalog
 
 on:
+  push:
+    branches: [ fix/catalog-quality-ratings ]
+    paths-ignore:
+      - "app/src/main/assets/catalog.json"
   schedule:
-    - cron: "0 3 * * 1"   # каждый понедельник в 03:00 UTC
-  workflow_dispatch:       # и по кнопке "Run workflow"
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: smartphone-catalog-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build catalog.json
+
+      - name: Test catalog parsers
+        run: python -m unittest discover -s tools -p "test_*.py" -v
+
+      - name: Build full smartphone catalog
+        env:
+          MIN_YEAR: "2010"
+          MAX_DEVICES: "0"
+          NANO_ENABLED: "1"
+          NANO_DELAY: "1.5"
+          NANO_PER_BRAND: "0"
+          KIMOVIL_MAX: "0"
+          OUT: site/catalog.json
+          APP_OUT: app/src/main/assets/catalog.json
         run: python tools/build_catalog.py
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+
+      - name: Commit refreshed embedded catalog
+        id: commit
+        if: github.ref == 'refs/heads/fix/catalog-quality-ratings'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/assets/catalog.json
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git commit -m "Refresh NanoReview-first smartphone catalog"
+            git push origin "${GITHUB_REF_NAME}"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger APK build with refreshed catalog
+        if: github.ref == 'refs/heads/fix/catalog-quality-ratings' && steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run build.yml --ref "${GITHUB_REF_NAME}"
+
+      - name: Configure GitHub Pages
+        if: github.ref == 'refs/heads/main'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: site
-      - id: deployment
+
+      - name: Deploy Pages
+        if: github.ref == 'refs/heads/main'
+        id: deployment
         uses: actions/deploy-pages@v4
