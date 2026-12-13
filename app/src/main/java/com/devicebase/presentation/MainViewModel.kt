@@ -269,6 +269,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val current = withContext(Dispatchers.IO) { repo.findDevices(listOf(id)).firstOrNull() }
                     ?: return@launch
                 val normalized = Normalizer.normalize(current)
+                if (normalized != current) withContext(Dispatchers.IO) { repo.upsertDevices(listOf(normalized)) }
                 val enriched = nanoReviewDetails.fetch(normalized) ?: return@launch
                 val meta = StreamCatalogMeta(
                     source = "NanoReview",
