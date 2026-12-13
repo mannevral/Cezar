@@ -84,6 +84,7 @@ class DeviceRepository(
                 onlyWireless = filter.onlyWireless,
                 osFilter = os,
                 framesCsv = filter.frames.joinToString(","),
+                socVendorsCsv = filter.socVendors.joinToString(","),
                 resolutionMin = filter.resolutionMinHeight,
                 sort = sort.name
             )
@@ -180,7 +181,7 @@ class DeviceRepository(
             wiredW = wiredW, wirelessW = wirelessW, ip = ip, has5g = has5g,
             os = os, frame = frame, resolution = resolution, antutu = antutu,
             nrScore = nrScore, nrPerformance = nrPerformance, nrCamera = nrCamera,
-            mainCameraMp = mainCameraMp
+            mainCameraMp = mainCameraMp, soc = soc
         )
 }
 
