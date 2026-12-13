@@ -93,6 +93,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val kimovilDetails = KimovilDeviceSource()
     private val enrichmentAttempts = ConcurrentHashMap<String, Long>()
     private val enrichmentInFlight = ConcurrentHashMap.newKeySet<String>()
+    private val _enrichingDeviceIds = MutableStateFlow<Set<String>>(emptySet())
+    val enrichingDeviceIds: StateFlow<Set<String>> = _enrichingDeviceIds
     private val rateLimiter = RateLimiter(2_000)
 
     val settings: StateFlow<AppSettings> =
@@ -271,6 +273,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         // duplicate taps briefly, rather than locking a missing model for six hours.
         if (now - previous < 5 * 60 * 1000L) return
         if (!enrichmentInFlight.add(id)) return
+        _enrichingDeviceIds.value = _enrichingDeviceIds.value + id
         viewModelScope.launch {
             try {
                 val current = withContext(Dispatchers.IO) { repo.findDevices(listOf(id)).firstOrNull() }
@@ -385,6 +388,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 enrichmentAttempts[id] = System.currentTimeMillis()
                 enrichmentInFlight.remove(id)
+                _enrichingDeviceIds.value = _enrichingDeviceIds.value - id
             }
         }
     }
