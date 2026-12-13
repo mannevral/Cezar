@@ -92,7 +92,7 @@ def parse_phone(text, brand_slug, slug):
 
     # Only use a year tied to a release/announcement label. Never grab an arbitrary
     # year mentioned in a review paragraph or page footer.
-    year = f(r"(?:announced|release date|released|launch date|availability|first available|market release|on sale)[^\n]{0,90}?(20\d{2})")
+    year = f(r"(?:announced|release date|released|launch date|availability|first available|market release|on sale)[\s\S]{0,90}?(20\d{2})")
     year_num = int(year) if year else 0
     if year_num and year_num > time.gmtime().tm_year + 1:
         year_num = 0
