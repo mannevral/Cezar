@@ -246,7 +246,7 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
         minStorageGb = minStorage ?: 0
     )
     val results = rememberAsync(emptyList<com.devicebase.domain.usecase.FinderResult>(), devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
-        SmartphoneFinder.find(devices, criteria, scoring).take(10)
+        SmartphoneFinder.findTop(devices, criteria, scoring, 10)
     }
     val allBrands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
 
