@@ -30,6 +30,12 @@ private class FakeDeviceDao : DeviceDao {
     val state = MutableStateFlow<List<DeviceEntity>>(emptyList())
     override fun observeAll(): Flow<List<DeviceEntity>> = state
     override suspend fun count(): Int = state.value.size
+    override suspend fun deleteUnsupportedDevices(): Int {
+        val allowed = setOf("Apple", "Samsung", "Google", "OnePlus", "Xiaomi", "Redmi", "POCO", "Nothing", "OPPO", "Vivo", "Realme", "iQOO", "Motorola", "Sony", "ASUS", "Huawei", "Honor", "ZTE", "Nubia", "Tecno", "Infinix", "Meizu", "Fairphone", "Sharp", "TCL", "Lenovo")
+        val before = state.value.size
+        state.value = state.value.filter { row -> allowed.any { it.equals(row.brand, ignoreCase = true) } }
+        return before - state.value.size
+    }
     override suspend fun findByIds(ids: List<String>): List<DeviceEntity> = state.value.filter { it.id in ids }
     override fun observeById(id: String): Flow<DeviceEntity?> = state.map { rows -> rows.firstOrNull { it.id == id } }
     override suspend fun devicesBySeries(brand: String, series: String, limit: Int): List<DeviceEntity> =
