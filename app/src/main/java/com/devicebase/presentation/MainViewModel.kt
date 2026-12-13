@@ -21,6 +21,7 @@ import com.devicebase.data.source.SourceResult
 import com.devicebase.data.source.Validator
 import com.devicebase.data.source.withRetry
 import com.devicebase.data.repository.DeviceRepository
+import com.devicebase.data.repository.DeviceRepository.RatedDevice
 import com.devicebase.data.settings.AppSettings
 import com.devicebase.data.settings.SettingsRepository
 import com.devicebase.data.settings.ThemeMode
@@ -42,6 +43,9 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flowOn
 import androidx.paging.PagingData
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
@@ -165,6 +169,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    fun pagedRatings(
+        kind: RatingKind, ascending: Boolean, brands: Set<String>,
+        yearFrom: Int?, minPrice: Int?, maxPrice: Int?
+    ): Flow<PagingData<RatedDevice>> = flow {
+        repo.ensureRatingIndex(kind, scoring.value)
+        emitAll(repo.pagedRatings(kind, ascending, brands, yearFrom, minPrice, maxPrice))
+    }.flowOn(Dispatchers.IO)
 
     fun say(text: String) {
         messages.tryEmit(text)
