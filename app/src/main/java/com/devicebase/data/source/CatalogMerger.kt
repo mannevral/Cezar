@@ -128,6 +128,14 @@ object CatalogMerger {
             val baseValue = field.get(device)
             val incomingValue = field.get(other)
             val incomingOrigin = other.fieldSources[field.name]
+            if (field.name == "benchmarks" && incomingValue is Map<*, *> && incomingValue.isNotEmpty()) {
+                @Suppress("UNCHECKED_CAST")
+                val current = (baseValue as? Map<String, String>).orEmpty()
+                @Suppress("UNCHECKED_CAST")
+                val additions = incomingValue as Map<String, String>
+                device = field.set(device, current + additions)
+                continue
+            }
             when {
                 isFieldScopedSource(source.id) && incomingOrigin != source.id -> Unit
                 incomingOrigin != null && incomingOrigin != source.id -> Unit
