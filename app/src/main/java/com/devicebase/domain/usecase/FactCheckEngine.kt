@@ -80,13 +80,18 @@ object FactCheckEngine {
             phoneArenaCamera != null -> FactCheckLevel.MEDIUM
             else -> FactCheckLevel.LOW
         }
+        val dxomarkCamera = device.benchmarks["dxomark.cameraScore"]
         val cameraNote = when {
+            dxomarkCamera != null && phoneArenaCamera != null ->
+                "Лабораторный DXOMARK: ${dxomarkCamera} (собственная шкала); PhoneArena: ${phoneArenaCamera}; NanoReview: ${device.nrCamera ?: "нет данных"}/100. Баллы DXOMARK не усредняются с другими методиками."
+            dxomarkCamera != null ->
+                "Есть лабораторный тест DXOMARK: ${dxomarkCamera} баллов по собственной шкале. Его нельзя напрямую усреднять с NanoReview или PhoneArena."
             phoneArenaCamera != null && hasNanoReviewCamera ->
                 "Есть две отдельные оценки: NanoReview ${device.nrCamera}/100 и PhoneArena ${phoneArenaCamera}. Cezar усредняет их после нормализации; это разные методики, не абсолютная истина."
             phoneArenaCamera != null ->
                 "Есть независимый тест PhoneArena: camera score ${phoneArenaCamera}. Сравнение ограничено моделями, которые тестировала PhoneArena."
             hasNanoReviewCamera ->
-                "NanoReview: ${device.nrCamera}/100. Независимый тест камеры PhoneArena для этой модели пока не найден."
+                "NanoReview: ${device.nrCamera}/100. Независимые лабораторные оценки DXOMARK и PhoneArena для этой модели пока не найдены."
             else -> "Нет независимого теста камеры для точной модели. По одним мегапикселям качество снимков не подтверждается."
         }
 
