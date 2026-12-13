@@ -3,6 +3,18 @@ package com.devicebase.data.source
 import com.devicebase.domain.model.Device
 
 /** Приводит данные разных источников к единому виду: единицы, названия брендов, формат разрешения. */
+object CatalogBrandPolicy {
+    val supportedBrands: Set<String> = setOf(
+        "Apple", "Samsung", "Google", "OnePlus", "Xiaomi", "Redmi", "POCO",
+        "Nothing", "OPPO", "Vivo", "Realme", "iQOO", "Motorola", "Sony", "ASUS",
+        "Huawei", "Honor", "ZTE", "Nubia", "Tecno", "Infinix", "Meizu",
+        "Fairphone", "Sharp", "TCL", "Lenovo"
+    )
+    const val MIN_COMPACT_RANKING_YEAR = 2020
+    fun isSupported(brand: String): Boolean =
+        supportedBrands.any { it.equals(brand.trim(), ignoreCase = true) }
+}
+
 object Normalizer {
 
     private val brandAliases = mapOf(
@@ -29,6 +41,12 @@ object Normalizer {
         "nubia" to "Nubia",
         "lenovo" to "Lenovo",
         "tecno" to "Tecno",
+        "iqoo" to "iQOO",
+        "meizu" to "Meizu",
+        "fairphone" to "Fairphone",
+        "sharp" to "Sharp",
+        "tcl" to "TCL",
+        "lenovo" to "Lenovo",
         "infinix" to "Infinix"
     )
 
