@@ -21,6 +21,7 @@ import androidx.paging.filter
 import com.devicebase.domain.model.SavedComparison
 import com.devicebase.domain.model.UserData
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
