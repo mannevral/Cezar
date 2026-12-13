@@ -52,6 +52,9 @@ enum class RatingKind(val label: String, val unit: String) {
  */
 class Scoring(private val socs: Map<String, Soc>) {
 
+    /** Stable across app launches; used to validate persisted rating indexes. */
+    fun cacheKey(): Int = socs.hashCode()
+
     fun soc(d: Device): Soc? = socs[d.soc]
 
     private fun frac(v: Double, max: Double): Double = (v / max).coerceIn(0.0, 1.0)
