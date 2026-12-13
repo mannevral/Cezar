@@ -1,4 +1,5 @@
 name: Build stable release APK
+# Run unit tests before packaging every release candidate.
 
 on:
   push:
