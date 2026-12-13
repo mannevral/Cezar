@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.usecase.Category
@@ -93,15 +94,19 @@ private sealed interface TableItem {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
-    val allDevices by vm.devices.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val saved by vm.savedComparisons.collectAsStateWithLifecycle()
+    val lookupIds = remember(settings.compareIds, saved) {
+        (settings.compareIds + saved.flatMap { it.deviceIds }).distinct()
+    }
+    val lookupFlow = remember(lookupIds) { vm.devicesByIds(lookupIds) }
+    val lookupDevices by lookupFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val context = LocalContext.current
     val pad = LocalPad.current
 
-    val selected = remember(settings.compareIds, allDevices) {
-        settings.compareIds.mapNotNull { id -> allDevices.firstOrNull { it.id == id } }
+    val selected = remember(settings.compareIds, lookupDevices) {
+        settings.compareIds.mapNotNull { id -> lookupDevices.firstOrNull { it.id == id } }
     }
     val units = if (settings.imperial) UnitSystem.IMPERIAL else UnitSystem.METRIC
     val result: CompareResult? = remember(selected, scoring, units) {
@@ -168,7 +173,7 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
                         ListItem(
                             headlineContent = { Text(c.name) },
                             supportingContent = {
-                                Text(c.deviceIds.mapNotNull { id -> allDevices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
+                                Text(c.deviceIds.mapNotNull { id -> lookupDevices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
                             },
                             trailingContent = {
                                 IconButton(onClick = { vm.deleteComparison(c.id) }) { Icon(Icons.Filled.Delete, "Удалить") }
@@ -207,7 +212,7 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
             onDismissRequest = { showAdd = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ) {
-            AddSheet(allDevices, settings.compareIds, onToggle = { vm.toggleCompare(it) }, onClose = { showAdd = false })
+            AddSheet(vm, settings.compareIds, onToggle = { vm.toggleCompare(it) }, onClose = { showAdd = false })
         }
     }
 
@@ -229,13 +234,10 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
 }
 
 @Composable
-private fun AddSheet(all: List<Device>, selectedIds: List<String>, onToggle: (String) -> Unit, onClose: () -> Unit) {
+private fun AddSheet(vm: MainViewModel, selectedIds: List<String>, onToggle: (String) -> Unit, onClose: () -> Unit) {
     var q by remember { mutableStateOf("") }
-    val list = remember(q, all) {
-        if (q.isBlank()) all.sortedBy { it.fullName }
-        else all.map { it to com.devicebase.domain.usecase.SearchEngine.score(it, q) }
-            .filter { it.second > 0 }.sortedByDescending { it.second }.map { it.first }
-    }
+    val pageFlow = remember(q) { vm.pagedSearch(q) }
+    val list = pageFlow.collectAsLazyPagingItems()
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Text("Добавить в сравнение", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         OutlinedTextField(
@@ -244,14 +246,24 @@ private fun AddSheet(all: List<Device>, selectedIds: List<String>, onToggle: (St
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
         )
         LazyColumn(Modifier.weight(1f, fill = false).height(420.dp)) {
-            if (list.isEmpty()) item { Text("Ничего не найдено", Modifier.padding(16.dp)) }
-            items(list, key = { it.id }) { d ->
-                ListItem(
-                    headlineContent = { Text(d.fullName) },
-                    supportingContent = { Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.soc}") },
-                    trailingContent = { Checkbox(checked = d.id in selectedIds, onCheckedChange = { onToggle(d.id) }) },
-                    modifier = Modifier.clickable { onToggle(d.id) }
-                )
+            if (list.itemCount == 0 && list.loadState.refresh is androidx.paging.LoadState.Loading) {
+                item { androidx.compose.material3.CircularProgressIndicator(Modifier.padding(16.dp)) }
+            }
+            if (list.itemCount == 0 && list.loadState.refresh !is androidx.paging.LoadState.Loading) {
+                item { Text("Ничего не найдено", Modifier.padding(16.dp)) }
+            }
+            items(
+                count = list.itemCount,
+                key = { index -> list.peek(index)?.id ?: "compare-search-$index" }
+            ) { index ->
+                list[index]?.let { d ->
+                    ListItem(
+                        headlineContent = { Text(d.fullName) },
+                        supportingContent = { Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.soc}") },
+                        trailingContent = { Checkbox(checked = d.id in selectedIds, onCheckedChange = { onToggle(d.id) }) },
+                        modifier = Modifier.clickable { onToggle(d.id) }
+                    )
+                }
             }
         }
         Button(onClick = onClose, Modifier.fillMaxWidth().padding(vertical = 12.dp)) { Text("Готово") }
