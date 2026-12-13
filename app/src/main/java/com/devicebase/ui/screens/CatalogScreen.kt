@@ -142,6 +142,17 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
                     )
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
+                        if (catalogItems.itemCount == 0 && catalogItems.loadState.refresh is androidx.paging.LoadState.Loading) {
+                            item { SkeletonList() }
+                        }
+                        if (catalogItems.loadState.refresh is androidx.paging.LoadState.Error) {
+                            item {
+                                ErrorState(
+                                    catalogItems.loadState.refresh is androidx.paging.LoadState.Error.let { "Не удалось загрузить страницу каталога" } ?: "Ошибка",
+                                    onRetry = { catalogItems.retry() }
+                                )
+                            }
+                        }
                         items(
                             count = catalogItems.itemCount,
                             key = { index -> catalogItems.peek(index)?.id ?: "catalog-placeholder-$index" }
@@ -249,7 +260,7 @@ fun FilterSheet(filter: CatalogFilter, brands: List<String>, years: List<Int>, c
         SwitchRow("Есть защита IP", filter.onlyIp) { onChange(filter.copy(onlyIp = it)) }
         SwitchRow("Есть беспроводная зарядка", filter.onlyWireless) { onChange(filter.copy(onlyWireless = it)) }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Показать результаты ($count)") }
+        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Применить фильтры") }
         Spacer(Modifier.height(24.dp))
     }
 }
