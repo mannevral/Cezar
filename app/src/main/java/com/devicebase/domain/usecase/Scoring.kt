@@ -52,7 +52,7 @@ enum class RatingKind(val label: String, val unit: String) {
  */
 class Scoring(private val socs: Map<String, Soc>) {
 
-    private companion object { const val MIN_OVERALL_CATEGORIES = 4 }
+    private companion object { const val MIN_OVERALL_CATEGORIES = 5 }
 
     /** Stable across app launches; used to validate persisted rating indexes. */
     fun cacheKey(): Int = socs.hashCode()
