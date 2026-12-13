@@ -140,18 +140,26 @@ class Scoring(private val socs: Map<String, Soc>) {
                 ?: soc(d)?.takeIf { it.classIndex > 0 }?.let { it.classIndex * 0.85 + frac(d.maxRam.toDouble(), 16.0) * 15 }
         }
         Category.CAMERA -> {
-            if (d.nrCamera != null) {
-                d.nrCamera.toDouble()
-            } else if (d.cameras.isEmpty() && d.mainCameraMp == null) {
-                null
-            } else {
-                // По одним характеристикам качество съёмки не оценить: потолок 55 баллов,
-                // чтобы телефоны с большим числом мегапикселей не обгоняли проверенные оценки.
-                val tele = d.cameras.any { it.contains("Телефото") || it.contains("Перископ") }
-                (frac((d.mainCameraMp ?: 0).toDouble(), 50.0) * 30 +
-                    frac(d.cameras.size.toDouble(), 4.0) * 35 +
-                    (if (tele) 35.0 else 0.0)) * 0.55
+            val phoneArena = d.benchmarks["phonearena.cameraScore"]?.toDoubleOrNull()
+                ?.div(160.0)?.times(100.0)?.coerceIn(0.0, 100.0)
+            when {
+                phoneArena != null && d.nrCamera != null -> (phoneArena + d.nrCamera.toDouble()) / 2.0
+                phoneArena != null -> phoneArena
+                d.nrCamera != null -> d.nrCamera.toDouble()
+                d.cameras.isEmpty() && d.mainCameraMp == null -> null
+                else -> {
+                    // By specs alone image quality cannot be measured; cap is deliberately low.
+                    val tele = d.cameras.any { it.contains("Телефото") || it.contains("Перископ") }
+                    (frac((d.mainCameraMp ?: 0).toDouble(), 50.0) * 30 +
+                        frac(d.cameras.size.toDouble(), 4.0) * 35 +
+                        (if (tele) 35.0 else 0.0)) * 0.55
+                }
             }
+        }
+        /* legacy camera formula replaced by source-backed score above */
+        /*
+            if (d.cameras.isEmpty() && d.mainCameraMp == null) {
+                null
         }
         Category.BATTERY -> d.batteryMah.takeIf { it > 0 }?.let { frac(it.toDouble(), 6000.0) * 100 }
         Category.CHARGING -> weightedScore(buildList {
@@ -192,7 +200,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     fun methodology(c: Category): String = when (c) {
         Category.DISPLAY -> "Частота обновления (до 30 баллов, максимум при 144 Гц) + яркость (до 30, максимум 4500 нит) + плотность пикселей (до 25, максимум 500 ppi) + OLED-матрица (15)."
         Category.PERFORMANCE -> "По измерениям: AnTuTu (вес 50%, шкала до 5,2 млн) и Geekbench 6 — все ядра (25%, до 13 000) и одно ядро (25%, до 4 200). Результаты берутся у самого телефона, а если их нет — у его чипа (NanoReview). Если измерений нет совсем, берётся оценка производительности NanoReview, а затем редакторский индекс чипа."
-        Category.CAMERA -> "Если есть оценка камеры NanoReview, берётся она. Иначе только по характеристикам: мегапиксели (до 30, предел 50 МП) + число модулей (до 35) + телефото (35), результат умножается на 0,55, то есть максимум 55 баллов: по спецификации качество снимков не оценить."
+        Category.CAMERA -> "Если доступны оба источника, усредняются NanoReview и PhoneArena (его camera score нормализуется по шкале до 160). Если доступен только один тестовый источник, используется его оценка. Иначе только по характеристикам: мегапиксели (до 30, предел 50 МП) + число модулей (до 35) + телефото (35), результат умножается на 0,55, то есть максимум 55 баллов: по спецификации качество снимков не оценить."
         Category.BATTERY -> "Ёмкость аккумулятора: 6000 мАч и больше — 100 баллов."
         Category.CHARGING -> "Проводная зарядка (до 75, максимум 100 Вт) + беспроводная (до 25, максимум 50 Вт). Если мощность неизвестна, категория не учитывается."
         Category.MEMORY -> "Оперативная память (до 60, максимум 16 ГБ) + накопитель (до 40, шкала логарифмическая от 64 ГБ до 1 ТБ)."
