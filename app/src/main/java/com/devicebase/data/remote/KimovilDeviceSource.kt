@@ -57,6 +57,12 @@ class KimovilDeviceSource {
         val peakNits = field("Peak brightness")?.let { int(it, 100..10000) }
             ?: Regex("(?i)(\\d{3,4})\\s*nits").find(body)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 100..10000 }
         val weight = int(field("Weight"), 70..800)
+        val dimensionText = field("Size", "Dimensions").orEmpty()
+        val dimensionNumbers = Regex("\\d+(?:[.,]\\d+)?").findAll(dimensionText)
+            .mapNotNull { it.value.replace(',', '.').toDoubleOrNull() }.toList()
+        val widthMm = dimensionNumbers.getOrNull(0)?.takeIf { it in 40.0..120.0 }
+        val heightMm = dimensionNumbers.getOrNull(1)?.takeIf { it in 90.0..250.0 }
+        val thicknessMm = dimensionNumbers.getOrNull(2)?.takeIf { it in 3.0..25.0 }
         val battery = int(field("Capacity"), 1000..12000)
             ?: Regex("(?i)(\\d{4,5})\\s*mAh").find(body)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1000..12000 }
         val wired = decimal(field("Fast charge", "Fast charging"), 1.0, 300.0)
@@ -91,7 +97,16 @@ class KimovilDeviceSource {
         val ip = Regex("(?i)IP\\d{2}(?:/IP\\d{2})?").find(body)?.value
         val os = Regex("(?i)Android\\s+\\d+(?:\\.\\d+)?|iOS\\s+\\d+(?:\\.\\d+)?").find(body)?.value
         val antutu = Regex("(?i)(\\d{5,8})\\s*v(?:10|11)").find(body)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 10000..10000000 }
-        val added = listOf(diagonal, panel, resolution, refresh, peakNits, weight, battery, wired, chipset, cpu, gpu, ip, os, antutu).count { it != null } +
+        val mainCameraMp = Regex("(?i)Standard\\s+1\\s+Resolution\\s+(\\d{1,3})\\s*Mpx").find(body)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 2..300 }
+        val cameraModules = buildList {
+            Regex("(?i)(Standard|Telephoto lens|Wide Angle lens|Selfie)\\s*(?:camera)?\\s*(?:1)?\\s*Resolution\\s*(\\d{1,3})\\s*Mpx").findAll(body).forEach { m ->
+                add("${m.groupValues[1]}: ${m.groupValues[2]} MP")
+            }
+        }.distinct()
+        val has5g = Regex("(?i)\\b5G\\b").containsMatchIn(body).takeIf { it }
+        val usb = Regex("(?i)USB Type[- ]C(?:\\s*\\d(?:\\.\\d)?)?").find(body)?.value
+        val updateYears = Regex("(?i)OS updates?:\\s*(\\d+)\\s*years?").find(body)?.groupValues?.get(1)?.toIntOrNull()?.takeIf { it in 1..10 }
+        val added = listOf(diagonal, panel, resolution, refresh, peakNits, weight, battery, wired, chipset, cpu, gpu, ip, os, antutu, mainCameraMp, widthMm, heightMm, thicknessMm).count { it != null } +
             listOf(ram.isNotEmpty(), storage.isNotEmpty()).count { it }
         if (added == 0) return@withContext null
 
@@ -103,8 +118,16 @@ class KimovilDeviceSource {
             refreshHz = refresh ?: device.refreshHz,
             peakNits = peakNits ?: device.peakNits,
             weightG = weight ?: device.weightG,
+            widthMm = widthMm ?: device.widthMm,
+            heightMm = heightMm ?: device.heightMm,
+            thicknessMm = thicknessMm ?: device.thicknessMm,
             batteryMah = battery ?: device.batteryMah,
             wiredW = wired ?: device.wiredW,
+            mainCameraMp = mainCameraMp ?: device.mainCameraMp,
+            cameras = (device.cameras + cameraModules).distinct(),
+            has5g = has5g ?: device.has5g,
+            usb = usb ?: device.usb,
+            updateYears = updateYears ?: device.updateYears,
             ramGb = (device.ramGb + ram).distinct().sorted(),
             storageGb = (device.storageGb + storage).distinct().sorted(),
             ip = ip ?: device.ip,
