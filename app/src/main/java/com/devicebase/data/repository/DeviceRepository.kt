@@ -156,6 +156,15 @@ class DeviceRepository(
         }
     }
 
+    fun observeDevice(id: String): Flow<Device?> = deviceDao.observeById(id).map { row ->
+        row?.let { runCatching { json.decodeFromString(Device.serializer(), it.json) }.getOrNull() }
+    }
+
+    suspend fun devicesBySeries(brand: String, series: String, limit: Int = 20): List<Device> =
+        deviceDao.devicesBySeries(brand, series, limit).mapNotNull { row ->
+            runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
+        }
+
     suspend fun findDevices(ids: List<String>): List<Device> {
         val orderedIds = ids.distinct()
         if (orderedIds.isEmpty()) return emptyList()
@@ -209,7 +218,8 @@ class DeviceRepository(
                 append(ramGb.joinToString(" ")).append(' ').append(storageGb.joinToString(" ")).append(' ')
                 append(cameras.joinToString(" ")).append(' ').append(ip ?: "").append(' ').append(usb ?: "").append(' ')
                 append(frame ?: "").append(' ').append(id.replace('-', ' '))
-            }.lowercase()
+            }.lowercase(),
+            series = series
         )
 }
 
