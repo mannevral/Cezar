@@ -106,8 +106,8 @@ class DeviceRepository(
         val cached = deviceDao.ratingCacheState(kind.name)
         val scoringKey = scoring.hashCode()
         if (cached?.deviceCount == total && cached.scoringKey == scoringKey) return@withLock
-        deviceDao.clearRatings()
-        deviceDao.clearRatingStates()
+        deviceDao.clearRatingsForKind(kind.name)
+        deviceDao.clearRatingStateForKind(kind.name)
         var offset = 0
         while (offset < total) {
             val rows = deviceDao.pageAll(offset, 200)
@@ -181,7 +181,16 @@ class DeviceRepository(
             wiredW = wiredW, wirelessW = wirelessW, ip = ip, has5g = has5g,
             os = os, frame = frame, resolution = resolution, antutu = antutu,
             nrScore = nrScore, nrPerformance = nrPerformance, nrCamera = nrCamera,
-            mainCameraMp = mainCameraMp, soc = soc
+            mainCameraMp = mainCameraMp, soc = soc,
+            searchText = buildString {
+                append(brand).append(' ').append(name).append(' ').append(series).append(' ')
+                append(soc).append(' ').append(os).append(' ').append(panel).append(' ').append(resolution).append(' ')
+                append(year).append(' ').append(refreshHz ?: "").append("hz ").append(batteryMah).append("mah ")
+                append(displayInches).append("inch ").append(weightG).append("g ")
+                append(ramGb.joinToString(" ")).append(' ').append(storageGb.joinToString(" ")).append(' ')
+                append(cameras.joinToString(" ")).append(' ').append(ip ?: "").append(' ').append(usb ?: "").append(' ')
+                append(frame ?: "").append(' ').append(id.replace('-', ' '))
+            }.lowercase()
         )
 }
 
