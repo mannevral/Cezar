@@ -23,12 +23,12 @@ class CatalogBuilderTests(unittest.TestCase):
     def test_nanoreview_overrides_techapi_specs_but_not_curated_year(self):
         techapi = {
             "id": "apple-iphone-11", "brand": "Apple", "name": "iPhone 11",
-            "year": 2019, "displayInches": 6.1, "batteryMah": 3110,
+            "year": 2026, "displayInches": 6.1, "batteryMah": 3110,
             "sources": ["TechAPI"],
         }
         nano = {
             "id": "apple-iphone-11", "brand": "Apple", "name": "iPhone 11",
-            "year": 2026, "displayInches": 6.06, "batteryMah": 3100,
+            "year": 2019, "displayInches": 6.06, "batteryMah": 3100,
             "nrScore": 82, "sources": ["NanoReview"],
         }
         merged = build_catalog.merge_nanoreview_device(techapi, nano)
