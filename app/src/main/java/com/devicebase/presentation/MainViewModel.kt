@@ -231,6 +231,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     settingsRepo.setSeedVersion(seedVersion)
                     settingsRepo.setCatalogIndexVersion(2)
                 }
+                withContext(Dispatchers.IO) { repo.pruneUnsupportedDevices() }
                 refreshCatalogMetadata()
                 _status.value = LoadStatus.Ready
                 val auto = settingsRepo.settings.first().autoSync
