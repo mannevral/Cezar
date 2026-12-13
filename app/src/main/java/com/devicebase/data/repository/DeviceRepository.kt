@@ -9,8 +9,8 @@ import com.devicebase.data.local.UserDataEntity
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.model.SavedComparison
 import com.devicebase.domain.model.UserData
+import com.devicebase.data.source.Validator
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
@@ -20,20 +20,10 @@ class DeviceRepository(
     private val comparisonDao: ComparisonDao,
     private val json: Json
 ) {
-    // Разобранные устройства запоминаются: при каждом обновлении таблицы заново разбираются только изменившиеся строки.
-    private val decoded = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Device>>()
-
     val devices: Flow<List<Device>> = deviceDao.observeAll().map { list ->
-        list.mapNotNull { e ->
-            val hit = decoded[e.id]
-            if (hit != null && hit.first == e.json) {
-                hit.second
-            } else {
-                runCatching { json.decodeFromString(Device.serializer(), e.json) }.getOrNull()
-                    ?.also { decoded[e.id] = e.json to it }
-            }
-        }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+        list.mapNotNull { e -> runCatching { json.decodeFromString(Device.serializer(), e.json) }.getOrNull() }
+            .filter(Validator::isPhone)
+    }
 
     val userData: Flow<Map<String, UserData>> = userDao.observeAll().map { list ->
         list.associate { it.deviceId to it.toDomain() }
