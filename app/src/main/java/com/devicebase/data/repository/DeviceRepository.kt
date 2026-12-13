@@ -100,6 +100,21 @@ class DeviceRepository(
         }
     }
 
+    fun pagedBrand(brand: String, series: String?, year: Int?): Flow<PagingData<Device>> =
+        Pager(
+            config = PagingConfig(pageSize = 50, prefetchDistance = 15, initialLoadSize = 60, maxSize = 250, enablePlaceholders = false)
+        ) { deviceDao.brandPaging(brand, series, year) }.flow.map { page ->
+            page.map { row ->
+                runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrElse {
+                    Device(id = row.id, brand = row.brand, name = row.name, year = row.year)
+                }
+            }
+        }
+
+    suspend fun brandSeries(brand: String): List<String> = deviceDao.brandSeries(brand)
+    suspend fun brandYears(brand: String): List<Int> = deviceDao.brandYears(brand)
+    suspend fun brandDeviceCount(brand: String): Int = deviceDao.brandDeviceCount(brand)
+
     suspend fun brands(): List<String> = deviceDao.brands()
     suspend fun maxYear(): Int = deviceDao.maxYear()
     suspend fun brandCounts(): List<BrandCountRow> = deviceDao.brandCounts()
