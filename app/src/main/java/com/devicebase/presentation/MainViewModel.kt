@@ -215,6 +215,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun pagedSearch(query: String): Flow<PagingData<Device>> =
         repo.pagedDevices(CatalogFilter(query = query), SortOption.NEWEST)
 
+    fun pagedBrand(brand: String, series: String?, year: Int?): Flow<PagingData<Device>> =
+        repo.pagedBrand(brand, series, year)
+
+    fun brandSeries(brand: String): Flow<List<String>> =
+        flow { emit(repo.brandSeries(brand)) }.flowOn(Dispatchers.IO)
+
+    fun brandYears(brand: String): Flow<List<Int>> =
+        flow { emit(repo.brandYears(brand)) }.flowOn(Dispatchers.IO)
+
+    fun brandDeviceCount(brand: String): Flow<Int> =
+        flow { emit(repo.brandDeviceCount(brand)) }.flowOn(Dispatchers.IO)
+
     fun observeDevice(id: String): Flow<Device?> = repo.observeDevice(id)
 
     fun devicesBySeries(brand: String, series: String): Flow<List<Device>> =
