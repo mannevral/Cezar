@@ -110,8 +110,9 @@ def parse_phone(text, brand_slug, slug):
         rams.add(int(value))
     for value in re.findall(r"\b(?:RAM|Memory)\s*[:\-]?\s*(\d{1,2})\s*GB\b", text, re.I):
         rams.add(int(value))
-    for value in re.findall(r"\b(\d{2,4})\s*GB\s*(?:UFS|eMMC|storage|ROM|internal storage)\b", text, re.I):
-        stores.add(int(value))
+    for match in re.finditer(r"\b(?:storage|ROM|internal storage)\s*[:\-]?\s*([^\n]{1,100})", text, re.I):
+        for value in re.findall(r"\b(\d{2,4})\s*GB\b", match.group(1), re.I):
+            stores.add(int(value))
     for value in re.findall(r"\b(?:storage|ROM|internal storage)\s*[:\-]?\s*(\d{2,4})\s*GB\b", text, re.I):
         stores.add(int(value))
     for value in re.findall(r"\b(\d)\s*TB\b", text, re.I):
