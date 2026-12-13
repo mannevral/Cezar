@@ -210,6 +210,9 @@ interface DeviceDao {
     @Query("SELECT * FROM rating_cache_state WHERE kind = :kind LIMIT 1")
     suspend fun ratingCacheState(kind: String): RatingCacheStateEntity?
 
+    @Query("SELECT EXISTS(SELECT 1 FROM rating_cache_state)")
+    suspend fun hasRatingCache(): Boolean
+
     @Query("DELETE FROM device_ratings")
     suspend fun clearRatings()
 
