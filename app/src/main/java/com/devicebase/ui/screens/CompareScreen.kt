@@ -139,13 +139,6 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
             }
         }
 
-        if (isEnriching) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                Text("  Загружаем характеристики из источников…", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-
         Row(
             Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = pad, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -168,7 +161,15 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
             }
         }
 
-        if (result == null) {
+        if (isEnriching) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Spacer(Modifier.height(16.dp))
+                    Text("Собираем характеристики из источников…", style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        } else if (result == null) {
             LazyColumn(Modifier.fillMaxSize()) {
                 item {
                     EmptyState(
