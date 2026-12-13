@@ -45,7 +45,8 @@ data class DeviceEntity(
     val nrCamera: Int? = null,
     val mainCameraMp: Int? = null,
     @ColumnInfo(defaultValue = "'Нет данных'") val soc: String = "Нет данных",
-    @ColumnInfo(defaultValue = "''") val searchText: String = ""
+    @ColumnInfo(defaultValue = "''") val searchText: String = "",
+    @ColumnInfo(defaultValue = "''") val series: String = ""
 )
 
 @Entity(tableName = "user_data")
