@@ -3,6 +3,8 @@ package com.devicebase
 import com.devicebase.data.local.ComparisonDao
 import com.devicebase.data.local.DeviceDao
 import com.devicebase.data.local.DeviceEntity
+import com.devicebase.data.local.BrandCountRow
+import com.devicebase.data.local.SocDeviceCountRow
 import com.devicebase.data.local.DeviceRatingEntity
 import com.devicebase.data.local.DeviceRatingRow
 import com.devicebase.data.local.RatingCacheStateEntity
@@ -13,6 +15,7 @@ import com.devicebase.data.local.UserDataEntity
 import com.devicebase.data.repository.DeviceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -28,6 +31,20 @@ private class FakeDeviceDao : DeviceDao {
     override fun observeAll(): Flow<List<DeviceEntity>> = state
     override suspend fun count(): Int = state.value.size
     override suspend fun findByIds(ids: List<String>): List<DeviceEntity> = state.value.filter { it.id in ids }
+    override fun observeById(id: String): Flow<DeviceEntity?> = state.map { rows -> rows.firstOrNull { it.id == id } }
+    override suspend fun devicesBySeries(brand: String, series: String, limit: Int): List<DeviceEntity> =
+        state.value.filter { it.brand == brand && it.series == series }.sortedByDescending { it.year }.take(limit)
+    override suspend fun socDeviceCounts(): List<SocDeviceCountRow> =
+        state.value.groupingBy { it.soc }.eachCount().map { SocDeviceCountRow(it.key, it.value) }
+    override fun socPaging(soc: String): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
+    override fun brandPaging(brand: String, series: String?, year: Int?): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
+    override suspend fun brandSeries(brand: String): List<String> = state.value.filter { it.brand == brand }.map { it.series }.distinct()
+    override suspend fun brandYears(brand: String): List<Int> = state.value.filter { it.brand == brand }.map { it.year }.distinct().sortedDescending()
+    override suspend fun brandDeviceCount(brand: String): Int = state.value.count { it.brand == brand }
+    override suspend fun topNewest(limit: Int): List<DeviceEntity> = state.value.sortedByDescending { it.year }.take(limit)
+    override suspend fun brandCounts(): List<BrandCountRow> =
+        state.value.groupingBy { it.brand }.eachCount().map { BrandCountRow(it.key, it.value) }
+    override suspend fun topRatingRows(kind: String, limit: Int): List<DeviceRatingRow> = emptyList()
     override fun paging(query: String, brandsCsv: String, yearFrom: Int?, maxPrice: Int?, minInches: Double?, maxInches: Double?, minRefresh: Int?, minRam: Int?, minStorage: Int?, minBattery: Int?, minWired: Double?, onlyIp: Boolean, only5g: Boolean, onlyWireless: Boolean, osFilter: String, framesCsv: String, socVendorsCsv: String, resolutionMin: Int?, sort: String): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
     override suspend fun brands(): List<String> = state.value.map { it.brand }.distinct()
     override suspend fun maxYear(): Int = state.value.maxOfOrNull { it.year } ?: 0
