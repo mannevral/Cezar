@@ -20,6 +20,7 @@ import com.devicebase.data.source.Validator
 import com.devicebase.data.source.withRetry
 import com.devicebase.data.repository.DeviceRepository
 import com.devicebase.data.settings.AppSettings
+import com.devicebase.data.settings.DEFAULT_CATALOG_URL
 import com.devicebase.data.settings.SettingsRepository
 import com.devicebase.data.settings.ThemeMode
 import com.devicebase.domain.model.CatalogFilter
@@ -33,6 +34,7 @@ import com.devicebase.domain.usecase.CatalogLogic
 import com.devicebase.domain.usecase.RatingKind
 import com.devicebase.domain.usecase.Scoring
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -46,6 +48,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 import java.time.LocalDate
 
 sealed interface LoadStatus {
@@ -62,7 +65,6 @@ data class UserBackup(
 
 const val MAX_COMPARE = 5
 private const val TAG = "CezarDevices"
-private const val SOC_CACHE = "socs_remote.json"
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -102,8 +104,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val ratingBand = MutableStateFlow(0)
     val sort = MutableStateFlow(SortOption.NEWEST)
 
-    @OptIn(kotlinx.coroutines.FlowPreview::class)
-    val catalog: StateFlow<List<Device>> = combine(devices, filter.debounce(150), sort, scoring, socs) { devs, f, s, sc, socList ->
+    @OptIn(FlowPreview::class)
+    val catalog: StateFlow<List<Device>> = combine(devices, filter.debounce(120), sort, scoring, socs) { devs, f, s, sc, socList ->
         CatalogLogic.apply(devs, f, s, sc, socList.associateBy { it.name })
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -116,7 +118,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _status.value = LoadStatus.Loading
             try {
                 val seed = withContext(Dispatchers.IO) { SeedLoader.load(getApplication(), json) }
-                _socs.value = withContext(Dispatchers.IO) { mergeSocs(seed.socs, loadCachedSocs()) }
+                val cachedSocs = withContext(Dispatchers.IO) {
+                    settingsRepo.socCatalogJson()?.let { cached ->
+                        runCatching { json.decodeFromString(ListSerializer(Soc.serializer()), cached) }.getOrDefault(emptyList())
+                    }.orEmpty()
+                }
+                _socs.value = (cachedSocs + seed.socs).distinctBy { it.name }
                 if (repo.deviceCount() == 0 || settingsRepo.seedVersion() < seed.version) {
                     repo.upsertDevices(seed.devices)
                     settingsRepo.setSeedVersion(seed.version)
@@ -147,6 +154,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             refreshing.value = true
             try {
                 val payload = withRetry { rateLimiter.acquire(); remote.fetch(url) }
+                val bundledVersion = settingsRepo.seedVersion()
+                if (url.trimEnd('/') == DEFAULT_CATALOG_URL.trimEnd('/') && payload.version < bundledVersion) {
+                    if (!silent) say("Удалённый каталог старее встроенного; сохранены данные из APK. Повторите синхронизацию позже.")
+                    return@launch
+                }
                 if (payload.devices.isEmpty()) {
                     say("Источник ответил, но не прислал устройств")
                 } else {
@@ -180,37 +192,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun ingest(payload: CatalogPayload, defaultKind: SourceKind, defaultName: String): String {
         if (payload.socs.isNotEmpty()) {
-            val merged = withContext(Dispatchers.IO) {
-                val all = mergeSocs(_socs.value, payload.socs)
-                runCatching {
-                    java.io.File(getApplication<Application>().filesDir, SOC_CACHE)
-                        .writeText(json.encodeToString(kotlinx.serialization.builtins.ListSerializer(Soc.serializer()), all))
-                }
-                all
+            val mergedSocs = (payload.socs + _socs.value).distinctBy { it.name }
+            _socs.value = mergedSocs
+            withContext(Dispatchers.IO) {
+                settingsRepo.setSocCatalogJson(json.encodeToString(ListSerializer(Soc.serializer()), mergedSocs))
             }
-            _socs.value = merged
         }
         return CatalogIngestor.ingest(payload, defaultKind, defaultName, devices.value, repo)
-    }
-
-    private fun loadCachedSocs(): List<Soc> = runCatching {
-        val f = java.io.File(getApplication<Application>().filesDir, SOC_CACHE)
-        if (f.exists()) json.decodeFromString(kotlinx.serialization.builtins.ListSerializer(Soc.serializer()), f.readText())
-        else emptyList()
-    }.getOrDefault(emptyList())
-
-    private fun socKey(n: String) = n.lowercase().filter { it.isLetterOrDigit() }
-
-    /** Чипы из обновления дополняют встроенные: у совпавших обновляется индекс класса, остальные добавляются. */
-    private fun mergeSocs(base: List<Soc>, extra: List<Soc>): List<Soc> {
-        val byKey = LinkedHashMap<String, Soc>()
-        base.forEach { byKey[socKey(it.name)] = it }
-        for (e in extra) {
-            val k = socKey(e.name)
-            val old = byKey[k]
-            byKey[k] = if (old == null) e else old.copy(classIndex = e.classIndex, note = e.note ?: old.note)
-        }
-        return byKey.values.toList()
     }
 
     fun exportBackup(uri: Uri) {
