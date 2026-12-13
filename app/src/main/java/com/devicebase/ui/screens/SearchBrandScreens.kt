@@ -27,6 +27,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -69,6 +70,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
     val settings by vm.settings.collectAsStateWithLifecycle()
     val saved by vm.savedComparisons.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
+    var searchMode by rememberSaveable { mutableStateOf("Смартфоны") }
     val focus = remember { FocusRequester() }
     val pad = LocalPad.current
     LaunchedEffect(Unit) { focus.requestFocus() }
@@ -117,6 +119,13 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             )
         }
 
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            FilterChip(selected = searchMode == "Производители", onClick = { searchMode = "Производители" }, label = { Text("Производители") })
+            FilterChip(selected = searchMode == "Смартфоны", onClick = { searchMode = "Смартфоны" }, label = { Text("Смартфоны") })
+        }
         if (q.isEmpty()) {
             LazyColumn(Modifier.fillMaxSize()) {
                 if (settings.searchHistory.isNotEmpty()) {
@@ -144,11 +153,15 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
                     }
                 }
             }
-        } else if (devResults.itemCount == 0 && chipResults.isEmpty() && brandResults.isEmpty() && compareResults.isEmpty() && devResults.loadState.refresh !is androidx.paging.LoadState.Loading) {
+        } else if (
+            (searchMode == "Смартфоны" && devResults.itemCount == 0 && chipResults.isEmpty() && compareResults.isEmpty() ||
+             searchMode == "Производители" && brandResults.isEmpty()) &&
+            devResults.loadState.refresh !is androidx.paging.LoadState.Loading
+        ) {
             EmptyState("Ничего не найдено", "Проверьте написание или попробуйте другое слово.", icon = Icons.Filled.Search)
         } else {
             LazyColumn(Modifier.fillMaxSize()) {
-                if (devResults.itemCount > 0) {
+                if (searchMode == "Смартфоны" && devResults.itemCount > 0) {
                     item { SectionTitle("Смартфоны · ${devResults.itemCount} загружено") }
                     items(
                         count = devResults.itemCount,
@@ -182,7 +195,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
                         )
                     }
                 }
-                if (brandResults.isNotEmpty()) {
+                if (searchMode == "Производители" && brandResults.isNotEmpty()) {
                     item { SectionTitle("Производители") }
                     items(brandResults, key = { "b" + it }) { b ->
                         ListItem(
