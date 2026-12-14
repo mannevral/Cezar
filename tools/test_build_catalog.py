@@ -115,10 +115,10 @@ class CatalogBuilderTests(unittest.TestCase):
             build_catalog.canonical_model_name("Samsung Galaxy S25 Ultra", "samsung"),
         )
 
-    def test_hardware_distinct_regional_versions_are_not_merged(self):
-        base = {"soc": "Exynos 1330", "displayInches": 6.7, "resolution": "2340x1080"}
-        other = {"soc": "Snapdragon 7s Gen 2", "displayInches": 6.7, "resolution": "2340x1080"}
-        self.assertFalse(build_catalog.compatible_model_variants(base, other))
+    def test_same_marketed_model_with_different_chipsets_is_merged(self):
+        base = {"soc": "Exynos 2400", "displayInches": 6.2, "resolution": "2340x1080"}
+        other = {"soc": "Snapdragon 8 Gen 3", "displayInches": 6.2, "resolution": "2340x1080"}
+        self.assertTrue(build_catalog.compatible_variants(base, other))
 
     def test_nested_techapi_variant_paths_are_recognized(self):
         path = "data/smartphone/samsung/2025/galaxy-a17-5g-8gb-ram-128gb/samsung-galaxy-a17-5g-8gb-ram-128gb-8gb-128gb-5g.json"
@@ -165,7 +165,7 @@ class CatalogBuilderTests(unittest.TestCase):
         self.assertIn("NanoReview", merged[0]["sources"])
         self.assertEqual(merged[0]["nrScore"], 88)
 
-    def test_plus_model_and_different_chipset_editions_stay_separate(self):
+    def test_plus_model_stays_separate_but_chipset_editions_merge(self):
         common = {
             "brand": "Samsung",
             "year": 2024,
@@ -183,8 +183,9 @@ class CatalogBuilderTests(unittest.TestCase):
 
         merged, collapsed = build_catalog.merge_device_variants([regular, snapdragon, plus])
 
-        self.assertEqual(collapsed, 0)
-        self.assertEqual(len(merged), 3)
+        self.assertEqual(collapsed, 1)
+        self.assertEqual(len(merged), 2)
+        self.assertTrue(any("Snapdragon" in str(d.get("soc")) or "Exynos" in str(d.get("soc")) for d in merged))
 
     def test_colour_suffixes_merge_but_model_suffixes_do_not(self):
         common = {
