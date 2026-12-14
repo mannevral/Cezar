@@ -1,6 +1,7 @@
 name: Build stable release APK
 # Run unit tests before packaging every release candidate.
 # Camera-ranking regression coverage is included on this branch.
+# Slider release-state and exact-source checks are part of the final candidate.
 
 on:
   push:
