@@ -230,50 +230,46 @@ class FinderTest {
 
 class FactCheckEngineTest {
     @Test
-    fun cameraScorePrioritizesMeasuredPhotoVideoZoomAndVersatility() {
+    fun cameraCategoryUsesOnlyThePublishedNanoReviewRating() {
         val device = testDevice("camera-test").copy(
-            nrCamera = 99,
-            cameras = listOf("Основная 50 МП", "Ультраширокая 12 МП", "Перископ 5x"),
+            nrCamera = 98,
+            cameras = listOf("Основная 200 МП", "Ультраширокая 12 МП", "Перископ 5x"),
+            mainCameraMp = 200,
             benchmarks = mapOf(
                 "dxomark.photoScore" to "160",
                 "dxomark.videoScore" to "140",
-                "dxomark.zoomScore" to "150",
-                "phonearena.photoScore" to "128",
-                "phonearena.videoScore" to "120",
-                "phonearena.zoom" to "128"
+                "phonearena.cameraScore" to "159"
             )
         )
-        val breakdown = testScoring.cameraBreakdown(device)
-        assertEquals(80.0, breakdown.photo!!, 0.01)
-        assertEquals(72.5, breakdown.video!!, 0.01)
-        assertEquals(77.5, breakdown.zoom!!, 0.01)
-        assertEquals(100.0, breakdown.versatility!!, 0.01)
-        assertNull(breakdown.night)
-        assertTrue(breakdown.total!! < 99.0)
-        assertTrue(breakdown.evidence.contains("ночной тест не найден"))
+        assertEquals(98.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        assertEquals(98.0, testScoring.rating(device, RatingKind.CAMERA)!!, 0.01)
     }
 
     @Test
-    fun nanoReviewCameraIsFallbackAndNotAveragedWithLabScores() {
-        val device = testDevice("camera-fallback").copy(
-            nrCamera = 98,
-            benchmarks = mapOf("phonearena.cameraScore" to "160")
-        )
-        assertEquals(100.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
-    }
-
-    @Test
-    fun hardwareOnlyCameraScoreIsCappedAndIgnoresMegapixelInflation() {
-        val simple = testDevice("simple").copy(
-            nrCamera = null, cameras = listOf("Основная 200 МП"), mainCameraMp = 200
-        )
-        val versatile = testDevice("versatile").copy(
+    fun cameraCategoryIsExcludedWhenNanoReviewRatingIsMissing() {
+        val device = testDevice("no-camera-rating").copy(
             nrCamera = null,
-            cameras = listOf("Основная 50 МП", "Ультраширокая 12 МП", "Перископ 5x"),
-            mainCameraMp = 50
+            cameras = listOf("Основная 200 МП", "Ультраширокая 12 МП"),
+            mainCameraMp = 200,
+            benchmarks = mapOf("dxomark.cameraScore" to "199")
         )
-        assertEquals(22.0, testScoring.score(simple, Category.CAMERA)!!, 0.01)
-        assertEquals(55.0, testScoring.score(versatile, Category.CAMERA)!!, 0.01)
+        assertNull(testScoring.score(device, Category.CAMERA))
+        assertNull(testScoring.rating(device, RatingKind.CAMERA))
+    }
+
+    @Test
+    fun nanoReviewCameraRatingIsNotAlteredByOtherSourcesOrHardware() {
+        val baseline = testDevice("baseline").copy(nrCamera = 82)
+        val enriched = baseline.copy(
+            cameras = listOf("Основная 200 МП", "Ультраширокая", "Перископ"),
+            mainCameraMp = 200,
+            benchmarks = mapOf(
+                "dxomark.cameraScore" to "200",
+                "phonearena.cameraScore" to "160"
+            )
+        )
+        assertEquals(testScoring.score(baseline, Category.CAMERA), testScoring.score(enriched, Category.CAMERA))
+        assertEquals(82.0, testScoring.score(enriched, Category.CAMERA)!!, 0.01)
     }
 
     @Test
