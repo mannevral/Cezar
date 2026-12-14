@@ -177,7 +177,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            "Важно: если у модели есть данные только по одному включённому критерию, изменение его веса не изменит балл — после нормализации он всё равно составляет 100% доступного веса. Для заметного изменения нужны независимые результаты минимум по двум критериям.",
+                            "Для общего рейтинга нужно минимум два независимых тестовых направления. Если найден только один тест, его результат остаётся в разборе камеры, но устройство не получает итоговый балл камеры.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
                         )
                         CameraCriterionControl("Фото", cameraCriteria.photo) { vm.setCameraCriteria(cameraCriteria.copy(photo = it)) }
@@ -282,7 +282,7 @@ private fun CameraCriterionControl(
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            Text("${sliderValue.toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("вес ${sliderValue.toInt()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
             Switch(checked = criterion.enabled, onCheckedChange = { onChange(criterion.copy(enabled = it)) })
         }
