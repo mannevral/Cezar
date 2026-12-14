@@ -570,15 +570,22 @@ def variant_model_name(device):
     name = _VARIANT_MARKET.sub(" ", name)
     name = _VARIANT_COLOURS.sub(" ", name)
     brand = str(device.get("brand") or "").strip()
-    if brand and name.lower().startswith(brand.lower() + " "):
-        name = name[len(brand):]
+    if brand:
+        if name.lower() == brand.lower():
+            name = ""
+        elif name.lower().startswith(brand.lower() + " "):
+            name = name[len(brand):]
+    # Apple does not sell a separate "5G" model; NanoReview titles sometimes append it.
+    if brand.lower() == "apple":
+        name = re.sub(r"\s+5g$", "", name, flags=re.I)
     return re.sub(r"\s+", " ", re.sub(r"[^a-zA-Z0-9]+", " ", name)).strip().lower()
 
 
 def variant_group_key(device):
     model = variant_model_name(device)
-    # A model-only code such as "SM-G991B" must never become a shared empty key.
-    if len(model.split()) < 2:
+    # Many real model names are a single alphanumeric token (Huawei P60/Y9a,
+    # Xiaomi 14, Samsung Z4). Keep those; reject only empty/generic text names.
+    if not model or (len(model.split()) < 2 and not re.search(r"\d", model)):
         return None
     # Release-year folder is not model identity: the same SKU can be mirrored
     # under multiple years by source datasets. Hardware checks below separate generations.
