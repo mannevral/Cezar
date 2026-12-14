@@ -128,12 +128,31 @@ object CatalogMerger {
             val baseValue = field.get(device)
             val incomingValue = field.get(other)
             val incomingOrigin = other.fieldSources[field.name]
-            if (field.name == "benchmarks" && incomingValue is Map<*, *> && incomingValue.isNotEmpty()) {
+            if (field.name == "benchmarks" && incomingValue is Map<*, *> &&
+                (incomingValue.isNotEmpty() || source.id == "phonearena-measured")
+            ) {
                 @Suppress("UNCHECKED_CAST")
                 val current = (baseValue as? Map<String, String>).orEmpty()
                 @Suppress("UNCHECKED_CAST")
                 val additions = incomingValue as Map<String, String>
-                device = field.set(device, current + additions)
+                if (source.id == "phonearena-measured") {
+                    // PhoneArena is refreshed as a complete snapshot of its own keys.
+                    // This removes fuzzy-matched legacy rows while preserving DXOMARK
+                    // and every other provider's independent benchmark fields.
+                    val phoneArenaValues = additions.filterKeys { it.startsWith("phonearena.") }
+                    val otherProviders = current.filterKeys { !it.startsWith("phonearena.") }
+                    device = field.set(device, otherProviders + phoneArenaValues)
+                    device = device.copy(
+                        fieldSources = device.fieldSources.filterKeys { !it.startsWith("phonearena.") } +
+                            phoneArenaValues.keys.associateWith { source.id }
+                    )
+                } else {
+                    // Lower-priority/local snapshots must not restore stale PhoneArena
+                    // keys after the measured source has refreshed or removed them.
+                    val currentPhoneArena = current.filterKeys { it.startsWith("phonearena.") }
+                    val otherProviders = additions.filterKeys { !it.startsWith("phonearena.") }
+                    device = field.set(device, currentPhoneArena + otherProviders)
+                }
                 continue
             }
             when {
