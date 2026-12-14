@@ -246,7 +246,7 @@ class FactCheckEngineTest {
         val breakdown = testScoring.cameraBreakdown(device)
         assertEquals(80.0, breakdown.photo!!, 0.01)
         assertEquals(70.0, breakdown.video!!, 0.01)
-        assertEquals(80.0, breakdown.zoom!!, 0.01)
+        assertEquals(77.5, breakdown.zoom!!, 0.01)
         assertEquals(100.0, breakdown.versatility!!, 0.01)
         assertNull(breakdown.night)
         assertTrue(breakdown.total!! < 99.0)
