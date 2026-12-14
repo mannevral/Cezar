@@ -117,6 +117,48 @@ class MergerTest {
     }
 
     @Test
+    fun phoneArenaRefreshReplacesItsOwnKeysAndLocalSnapshotCannotRestoreStaleRows() {
+        val localDevice = testDevice("honor-90").copy(
+            brand = "HONOR",
+            name = "90",
+            benchmarks = mapOf(
+                "phonearena.photoScore" to "159",
+                "phonearena.videoScore" to "158",
+                "phonearena.model" to "HONOR 90",
+                "dxomark.photoScore" to "100"
+            ),
+            fieldSources = mapOf(
+                "phonearena.photoScore" to "phonearena-measured",
+                "phonearena.videoScore" to "phonearena-measured",
+                "phonearena.model" to "phonearena-measured",
+                "dxomark.photoScore" to "dxomark-measured"
+            ),
+            sources = listOf("PhoneArena camera tests", "DXOMARK camera tests")
+        )
+        val refreshed = localDevice.copy(
+            benchmarks = mapOf(
+                "phonearena.photoScore" to "91",
+                "phonearena.model" to localDevice.fullName
+            ),
+            fieldSources = mapOf(
+                "phonearena.photoScore" to "phonearena-measured",
+                "phonearena.model" to "phonearena-measured"
+            ),
+            sources = listOf("PhoneArena camera tests")
+        )
+        val measured = SourceInfo("phonearena-measured", "PhoneArena camera tests", SourceKind.MEASURED)
+
+        val merged = CatalogMerger.merge(
+            listOf(SourceResult(local, listOf(localDevice)), SourceResult(measured, listOf(refreshed)))
+        ).devices.single()
+
+        assertEquals("91", merged.benchmarks["phonearena.photoScore"])
+        assertNull(merged.benchmarks["phonearena.videoScore"])
+        assertEquals("100", merged.benchmarks["dxomark.photoScore"])
+        assertEquals("phonearena-measured", merged.fieldSources["phonearena.photoScore"])
+    }
+
+    @Test
     fun devicesFromDifferentSourcesAreAllKept() {
         val result = CatalogMerger.merge(
             listOf(SourceResult(local, listOf(testDevice("a"))), SourceResult(aggregator, listOf(testDevice("b"))))
