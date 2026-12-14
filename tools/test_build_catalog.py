@@ -211,6 +211,24 @@ class CatalogBuilderTests(unittest.TestCase):
         self.assertEqual(merged[0]["storageGb"], [128, 256])
 
 
+    def test_single_token_model_names_merge_sku_and_chipset_variants(self):
+        p60_a = {
+            "id": "huawei-p60", "brand": "Huawei", "name": "P60",
+            "soc": "Snapdragon 8 Plus Gen 1", "displayInches": 6.67,
+            "resolution": "2700x1220", "ramGb": [8], "storageGb": [128],
+        }
+        p60_b = dict(p60_a, id="huawei-p60-kirin", soc="Kirin 9000",
+                     ramGb=[8], storageGb=[256])
+        merged, collapsed = build_catalog.merge_device_variants([p60_a, p60_b])
+        self.assertEqual(collapsed, 1)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["storageGb"], [128, 256])
+
+    def test_apple_5g_suffix_is_not_a_separate_model(self):
+        a = {"brand": "Apple", "name": "iPhone 16e"}
+        b = {"brand": "Apple", "name": "iPhone 16e 5G"}
+        self.assertEqual(build_catalog.variant_model_name(a), build_catalog.variant_model_name(b))
+
     def test_same_phone_variants_merge_across_source_year_folders(self):
         base = {
             "id": "samsung-a17-2025", "brand": "Samsung",
