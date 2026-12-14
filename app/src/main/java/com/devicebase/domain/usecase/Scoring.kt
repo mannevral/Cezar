@@ -263,7 +263,7 @@ class Scoring(
             Triple(video, cameraCriteria.video, "видео"),
             Triple(zoom, cameraCriteria.zoom, "зум"),
             Triple(night, cameraCriteria.night, "ночная съёмка"),
-            Triple(versatility, cameraCriteria.versatility, "универсальность")
+            Triple(if (hasComponentTests) versatility else versatility?.times(0.55), cameraCriteria.versatility, "универсальность")
         )
         val included = configured.filter { (score, criterion, _) ->
             score != null && criterion.enabled && criterion.weight > 0
