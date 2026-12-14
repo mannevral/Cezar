@@ -156,6 +156,7 @@ class MergerTest {
         assertNull(merged.benchmarks["phonearena.videoScore"])
         assertEquals("100", merged.benchmarks["dxomark.photoScore"])
         assertEquals("phonearena-measured", merged.fieldSources["phonearena.photoScore"])
+        assertEquals("dxomark-measured", merged.fieldSources["dxomark.photoScore"])
     }
 
     @Test
