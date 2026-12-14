@@ -209,5 +209,52 @@ class CatalogBuilderTests(unittest.TestCase):
         self.assertEqual(merged[0]["storageGb"], [128, 256])
 
 
+    def test_same_phone_variants_merge_across_source_year_folders(self):
+        base = {
+            "id": "samsung-a17-2025", "brand": "Samsung",
+            "name": "Galaxy A17 5G 6GB RAM 128GB Black",
+            "year": 2025, "soc": "Exynos 1330", "displayInches": 6.7,
+            "resolution": "2340x1080", "batteryMah": 5000,
+            "ramGb": [6], "storageGb": [128], "sources": ["TechAPI"],
+        }
+        mirrored = dict(base, id="samsung-a17-2026", year=2026,
+                        name="Galaxy A17 5G 8GB RAM 256GB Blue",
+                        ramGb=[8], storageGb=[256], sources=["TechAPI mirror"])
+        merged, collapsed = build_catalog.merge_device_variants([base, mirrored])
+        self.assertEqual(collapsed, 1)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["ramGb"], [6, 8])
+        self.assertEqual(merged[0]["storageGb"], [128, 256])
+
+    def test_4g_and_5g_are_distinct_market_models(self):
+        common = {
+            "brand": "Xiaomi", "year": 2025, "soc": "Snapdragon 7s Gen 2",
+            "displayInches": 6.7, "resolution": "2400x1080",
+            "batteryMah": 5000, "weightG": 190,
+        }
+        four_g = dict(common, id="redmi-note-14-pro-4g", name="Redmi Note 14 Pro 4G")
+        five_g = dict(common, id="redmi-note-14-pro-5g", name="Redmi Note 14 Pro 5G")
+        merged, collapsed = build_catalog.merge_device_variants([four_g, five_g])
+        self.assertEqual(collapsed, 0)
+        self.assertEqual(len(merged), 2)
+
+    def test_sparse_sku_rows_merge_when_canonical_model_name_matches(self):
+        base = {
+            "id": "asus-rog-phone-9-256", "brand": "ASUS",
+            "name": "ROG Phone 9 12GB RAM 256GB Black",
+            "year": 2024, "ramGb": [12], "storageGb": [256],
+        }
+        variant = {
+            "id": "asus-rog-phone-9-512", "brand": "ASUS",
+            "name": "ROG Phone 9 16GB RAM 512GB White",
+            "year": 2024, "ramGb": [16], "storageGb": [512],
+        }
+        merged, collapsed = build_catalog.merge_device_variants([base, variant])
+        self.assertEqual(collapsed, 1)
+        self.assertEqual(len(merged), 1)
+        self.assertEqual(merged[0]["ramGb"], [12, 16])
+        self.assertEqual(merged[0]["storageGb"], [256, 512])
+
+
 if __name__ == "__main__":
     unittest.main()
