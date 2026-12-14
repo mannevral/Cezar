@@ -56,8 +56,6 @@ import androidx.paging.compose.collectAsLazyPagingItems
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.onEach
 import androidx.navigation.NavHostController
-import com.devicebase.data.settings.CameraCriterion
-import com.devicebase.data.settings.CameraCriteriaSettings
 import com.devicebase.domain.usecase.FinderCriteria
 import com.devicebase.domain.usecase.Focus
 import com.devicebase.domain.usecase.RatingKind
@@ -76,8 +74,6 @@ import com.devicebase.ui.openTop
 @Composable
 fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
     val scoring by vm.scoring.collectAsStateWithLifecycle()
-    val appSettings by vm.settings.collectAsStateWithLifecycle()
-    val cameraCriteria = appSettings.cameraCriteria
     val kind by vm.ratingKind.collectAsStateWithLifecycle()
     val allBrands by vm.catalogBrands.collectAsStateWithLifecycle()
     val maxYear by vm.catalogMaxYear.collectAsStateWithLifecycle()
@@ -164,36 +160,6 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                 }
             }
         }
-        if (kind == RatingKind.CAMERA) {
-            item {
-                Card(
-                    Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-                ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Критерии оценки камеры", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Включайте критерии и задавайте их относительный вес. Учитываются только реальные раздельные тесты; общий балл NanoReview не подменяет фото, видео или зум.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            "Для общего рейтинга нужно минимум два независимых тестовых направления. Если найден только один тест, его результат остаётся в разборе камеры, но устройство не получает итоговый балл камеры.",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
-                        )
-                        CameraCriterionControl("Фото", cameraCriteria.photo) { vm.setCameraCriteria(cameraCriteria.copy(photo = it)) }
-                        CameraCriterionControl("Видео", cameraCriteria.video) { vm.setCameraCriteria(cameraCriteria.copy(video = it)) }
-                        CameraCriterionControl("Зум", cameraCriteria.zoom) { vm.setCameraCriteria(cameraCriteria.copy(zoom = it)) }
-                        CameraCriterionControl("Ночная съёмка", cameraCriteria.night) { vm.setCameraCriteria(cameraCriteria.copy(night = it)) }
-                        CameraCriterionControl("Универсальность модулей", cameraCriteria.versatility) { vm.setCameraCriteria(cameraCriteria.copy(versatility = it)) }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            androidx.compose.material3.TextButton(onClick = { vm.setCameraCriteria(CameraCriteriaSettings()) }) {
-                                Text("Сбросить веса")
-                            }
-                        }
-                    }
-                }
-            }
-        }
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -261,7 +227,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
             item {
                 Text(
                     if (kind == RatingKind.CAMERA) {
-                        "Рейтинг строится по включённым критериям и их весам. Отсутствующие тесты не заменяются догадками. Общий балл NanoReview или лаборатории без разбивки остаётся отдельной агрегированной оценкой и не раскладывается на фото, видео и зум."
+                        "Приоритет тестам фото (35%), видео (25%) и зума (15%). Ночной тест учитывается только при наличии данных; без лабораторных результатов NanoReview служит запасным источником, а оценка только по модулям ограничена 55/100."
                     } else {
                         "Баллы рассчитываются по заявленным характеристикам. Это не лабораторные измерения."
                     },
@@ -269,31 +235,6 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun CameraCriterionControl(
-    label: String,
-    criterion: CameraCriterion,
-    onChange: (CameraCriterion) -> Unit
-) {
-    var sliderValue by remember(criterion.weight) { mutableStateOf(criterion.weight.toFloat()) }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            Text("вес ${sliderValue.toInt()}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(8.dp))
-            Switch(checked = criterion.enabled, onCheckedChange = { onChange(criterion.copy(enabled = it)) })
-        }
-        Slider(
-            value = sliderValue,
-            onValueChange = { sliderValue = it },
-            onValueChangeFinished = { onChange(criterion.copy(weight = sliderValue.toInt().coerceIn(0, 100))) },
-            valueRange = 0f..100f,
-            enabled = criterion.enabled,
-            steps = 19
-        )
     }
 }
 
