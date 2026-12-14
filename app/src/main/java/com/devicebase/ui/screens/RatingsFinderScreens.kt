@@ -173,8 +173,12 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Критерии оценки камеры", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
-                            "Включайте нужные критерии и задавайте их относительный вес. Сумма весов нормализуется автоматически; критерий без данных не учитывается.",
+                            "Включайте критерии и задавайте их относительный вес. Учитываются только реальные раздельные тесты; общий балл NanoReview не подменяет фото, видео или зум.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            "Важно: если у модели есть данные только по одному включённому критерию, изменение его веса не изменит балл — после нормализации он всё равно составляет 100% доступного веса. Для заметного изменения нужны независимые результаты минимум по двум критериям.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary
                         )
                         CameraCriterionControl("Фото", cameraCriteria.photo) { vm.setCameraCriteria(cameraCriteria.copy(photo = it)) }
                         CameraCriterionControl("Видео", cameraCriteria.video) { vm.setCameraCriteria(cameraCriteria.copy(video = it)) }
@@ -274,16 +278,18 @@ private fun CameraCriterionControl(
     criterion: CameraCriterion,
     onChange: (CameraCriterion) -> Unit
 ) {
+    var sliderValue by remember(criterion.weight) { mutableStateOf(criterion.weight.toFloat()) }
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-            Text("${criterion.weight}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("${sliderValue.toInt()}%", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.width(8.dp))
             Switch(checked = criterion.enabled, onCheckedChange = { onChange(criterion.copy(enabled = it)) })
         }
         Slider(
-            value = criterion.weight.toFloat(),
-            onValueChange = { onChange(criterion.copy(weight = it.toInt().coerceIn(0, 100))) },
+            value = sliderValue,
+            onValueChange = { sliderValue = it },
+            onValueChangeFinished = { onChange(criterion.copy(weight = sliderValue.toInt().coerceIn(0, 100))) },
             valueRange = 0f..100f,
             enabled = criterion.enabled,
             steps = 19

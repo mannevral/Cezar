@@ -232,31 +232,10 @@ class Scoring(
         val night = normalizedBenchmark(d, "dxomark.nightScore", 200.0)
         val versatility = cameraVersatility(d)
 
-        val broadTest = averageKnown(listOf(
-            normalizedBenchmark(d, "dxomark.cameraScore", 200.0),
-            normalizedBenchmark(d, "phonearena.cameraScore", 160.0)
-        ))
         val hasComponentTests = listOf(photo, video, zoom, night).any { it != null }
 
-        // Aggregate-only results remain aggregate-only; they are never copied into
-        // photo/video/zoom/night or mixed with the hardware checklist.
-        if (!hasComponentTests && broadTest != null) {
-            return CameraScoreBreakdown(
-                total = broadTest, photo = null, video = null, zoom = null, night = null,
-                versatility = versatility,
-                evidence = "Только общий балл независимого теста; разбивки по критериям нет, настройки критериев на него не влияют."
-            )
-        }
-        if (!hasComponentTests) {
-            val nanoReviewAggregate = d.nrCamera?.toDouble()?.takeIf { it >= 0.0 }
-            if (nanoReviewAggregate != null) {
-                return CameraScoreBreakdown(
-                    total = nanoReviewAggregate, photo = null, video = null, zoom = null, night = null,
-                    versatility = versatility,
-                    evidence = "Только общий балл NanoReview; он не считается отдельными тестами фото, видео или зума."
-                )
-            }
-        }
+        // NanoReview and lab aggregate scores are intentionally not used here.
+        // They are not independent measurements for the five configurable criteria.
 
         val configured = listOf(
             Triple(photo, cameraCriteria.photo, "фото"),
