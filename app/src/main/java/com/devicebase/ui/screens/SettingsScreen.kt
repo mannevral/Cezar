@@ -81,6 +81,7 @@ private fun CameraCriterionControl(
     onChange: (CameraCriterion) -> Unit,
     onCommit: (CameraCriterion) -> Unit
 ) {
+    var latestWeight by remember(criterion) { mutableStateOf(criterion.weight) }
     Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
@@ -95,9 +96,12 @@ private fun CameraCriterionControl(
             )
         }
         Slider(
-            value = criterion.weight.toFloat(),
-            onValueChange = { onChange(criterion.copy(weight = it.roundToInt())) },
-            onValueChangeFinished = { onCommit(criterion) },
+            value = latestWeight.toFloat(),
+            onValueChange = {
+                latestWeight = it.roundToInt()
+                onChange(criterion.copy(weight = latestWeight))
+            },
+            onValueChangeFinished = { onCommit(criterion.copy(weight = latestWeight)) },
             valueRange = 0f..100f,
             enabled = criterion.enabled
         )
