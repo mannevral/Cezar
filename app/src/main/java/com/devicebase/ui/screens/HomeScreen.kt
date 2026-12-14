@@ -69,9 +69,12 @@ private val curated = listOf(
 @Composable
 fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
     val status by vm.status.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
-    val user by vm.userData.collectAsStateWithLifecycle()
+    val best by vm.homeBest.collectAsStateWithLifecycle()
+    val newest by vm.homeNewest.collectAsStateWithLifecycle()
+    val brands by vm.homeBrands.collectAsStateWithLifecycle()
+    val recent by vm.homeRecent.collectAsStateWithLifecycle()
+    val curatedDevices by vm.homeCurated.collectAsStateWithLifecycle()
     val pad = LocalPad.current
     val context = LocalContext.current
 
@@ -97,16 +100,6 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
             is LoadStatus.Loading -> SkeletonList()
             is LoadStatus.Error -> ErrorState(s.message, onRetry = { vm.loadInitial() })
             is LoadStatus.Ready -> {
-                val best = rememberAsync(emptyList<Device>(), devices, scoring) { devices.sortedByDescending { scoring.overall(it) }.take(10) }
-                val newest = rememberAsync(emptyList<Device>(), devices) { devices.sortedByDescending { it.year }.take(10) }
-                val announced = rememberAsync(emptyList<Device>(), devices) { devices.filter { it.status == DeviceStatus.ANNOUNCED } }
-                val brands = rememberAsync(emptyList<Pair<String, Int>>(), devices) { devices.groupingBy { it.brand }.eachCount().toList().sortedByDescending { it.second } }
-                val recent = remember(devices, user) {
-                    devices.filter { user[it.id]?.lastViewed != null }
-                        .sortedByDescending { user[it.id]?.lastViewed }.take(10)
-                }
-                val recommendations = rememberAsync(emptyList<Device>(), devices, user, scoring) { recommend(devices, user.filterValues { it.favorite }.keys) }
-
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
                         Card(
@@ -156,18 +149,13 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
 
                     if (recent.isNotEmpty()) {
                         item { SectionTitle("Недавно просмотренные") }
-                        item { TileRow(recent, nav) { it.year.toString() } }
+                        item { TileRow(recent, nav) { it.year.takeIf { year -> year > 0 }?.toString() ?: "Год неизвестен" } }
                     }
                     item { SectionTitle("Лучшие по общему баллу", action = "Все") { openRating(vm, nav, RatingKind.OVERALL, 0) } }
                     item { TileRow(best, nav) { "${scoring.overall(it).toInt()} из 100" } }
 
                     item { SectionTitle("Новинки рынка", action = "Каталог") { nav.openTop(Routes.CATALOG) } }
-                    item { TileRow(newest, nav) { "${it.year} · ${it.launchPriceUsd?.let { p -> "\$$p" } ?: "—"}" } }
-
-                    if (announced.isNotEmpty()) {
-                        item { SectionTitle("Ожидаемые устройства") }
-                        item { TileRow(announced, nav) { "Анонсирован" } }
-                    }
+                    item { TileRow(newest, nav) { "${it.year.takeIf { year -> year > 0 }?.toString() ?: "Год неизвестен"} · ${it.launchPriceUsd?.let { p -> "\$$p" } ?: "—"}" } }
 
                     item { SectionTitle("Лучшие смартфоны по категориям") }
                     item {
@@ -198,12 +186,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                         }
                     }
 
-                    if (recommendations.isNotEmpty()) {
-                        item { SectionTitle("Рекомендации по вашему избранному") }
-                        item { TileRow(recommendations, nav) { it.series } }
-                    }
-
-                    val ready = curated.map { (title, ids) -> title to ids.filter { id -> devices.any { it.id == id } } }
+                    val ready = curated.map { (title, ids) -> title to ids.filter { id -> curatedDevices.any { it.id == id } } }
                         .filter { it.second.size >= 2 }
                     if (ready.isNotEmpty()) {
                         item { SectionTitle("Готовые сравнения") }
@@ -220,7 +203,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                                 Column(Modifier.padding(16.dp)) {
                                     Text(title, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        ids.mapNotNull { id -> devices.firstOrNull { it.id == id }?.fullName }.joinToString("  vs  "),
+                                        ids.mapNotNull { id -> curatedDevices.firstOrNull { it.id == id }?.fullName }.joinToString("  vs  "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

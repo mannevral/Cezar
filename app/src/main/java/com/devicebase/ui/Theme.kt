@@ -90,8 +90,8 @@ fun DeviceBaseTheme(settings: AppSettings, content: @Composable () -> Unit) {
         accentScheme(Accents[settings.accentIndex.coerceIn(0, Accents.lastIndex)].second, dark)
     }
     CompositionLocalProvider(
-        LocalPad provides (if (settings.compact) 12.dp else 16.dp),
-        LocalAnimations provides settings.animations
+        LocalPad provides (if (settings.lightMode) 10.dp else if (settings.compact) 12.dp else 16.dp),
+        LocalAnimations provides (settings.animations && !settings.lightMode)
     ) {
         MaterialTheme(colorScheme = scheme, content = content)
     }

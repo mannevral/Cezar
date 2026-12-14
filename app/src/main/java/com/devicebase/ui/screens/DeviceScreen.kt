@@ -57,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.usecase.Category
+import com.devicebase.domain.usecase.FactCheckEngine
 import com.devicebase.domain.usecase.ScorePart
 import com.devicebase.domain.usecase.Scoring
 import com.devicebase.domain.usecase.NO_DATA
@@ -78,6 +79,7 @@ import com.devicebase.ui.categoryLabel
 import com.devicebase.ui.openBrand
 import com.devicebase.ui.openChip
 import com.devicebase.ui.openDevice
+import kotlinx.coroutines.flow.flowOf
 
 fun shareText(context: android.content.Context, title: String, text: String) {
     val intent = Intent(Intent.ACTION_SEND).apply {
@@ -89,7 +91,7 @@ fun shareText(context: android.content.Context, title: String, text: String) {
 }
 
 fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
-    appendLine("${d.fullName} (${d.year})")
+    appendLine("${d.fullName} (${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"})")
     appendLine("Общий балл CezarDevices: ${ctx.scoring.overall(d).toInt()}/100")
     Specs.all.forEach { s ->
         val t = s.text(d, ctx)
@@ -100,24 +102,32 @@ fun deviceCardText(d: Device, ctx: SpecContext): String = buildString {
 
 @Composable
 fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val deviceFlow = remember(id) { vm.observeDevice(id) }
+    val observedDevice by deviceFlow.collectAsStateWithLifecycle(initialValue = null)
+    val generationsFlow = remember(observedDevice?.brand, observedDevice?.series) {
+        val current = observedDevice
+        if (current == null) flowOf(emptyList<Device>()) else vm.devicesBySeries(current.brand, current.series)
+    }
+    val generations by generationsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
+    val enrichingIds by vm.enrichingDeviceIds.collectAsStateWithLifecycle()
+    val isEnriching = id in enrichingIds
     val context = LocalContext.current
     val pad = LocalPad.current
     val animate = LocalAnimations.current
-    val d = devices.firstOrNull { it.id == id }
+    LaunchedEffect(id) { vm.enrichDevice(id) }
+    LaunchedEffect(id, observedDevice != null) { if (observedDevice != null) vm.markViewed(id) }
 
-    LaunchedEffect(id, d != null) { if (d != null) vm.markViewed(id) }
-
-    if (d == null) {
+    if (observedDevice == null) {
         Column(Modifier.fillMaxSize()) {
             BackTopBar("Устройство", nav)
             EmptyState("Устройство не найдено", "Возможно, оно было удалено из каталога.")
         }
         return
     }
+    val d = observedDevice!!
 
     val ctx = SpecContext(scoring, if (settings.imperial) UnitSystem.IMPERIAL else UnitSystem.METRIC)
     val u = user[id]
@@ -126,10 +136,6 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     var note by rememberSaveable(id) { mutableStateOf("") }
     LaunchedEffect(u?.note) { if (note.isEmpty()) note = u?.note.orEmpty() }
     val inCompare = id in settings.compareIds
-    val generations = remember(devices, d) {
-        devices.filter { it.brand == d.brand && it.series == d.series }.sortedByDescending { it.year }
-    }
-
     Column(Modifier.fillMaxSize()) {
         BackTopBar(d.fullName, nav) {
             IconButton(onClick = { shareText(context, d.fullName, deviceCardText(d, ctx)) }) { Icon(Icons.Filled.Share, "Поделиться") }
@@ -140,7 +146,17 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                 )
             }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        if (isEnriching) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                    Spacer(Modifier.height(16.dp))
+                    Text("Проверяем NanoReview, GSMArena и Kimovil…", style = MaterialTheme.typography.titleMedium)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Собираем характеристики из нескольких источников. Это может занять время.", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        } else LazyColumn(Modifier.fillMaxSize()) {
             item {
                 Card(
                     Modifier.fillMaxWidth().padding(pad),
@@ -159,7 +175,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                                 )
                                 Text(d.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                                 Spacer(Modifier.height(6.dp))
-                                Text("${d.year} · ${d.status.label}", style = MaterialTheme.typography.bodyMedium)
+                                Text("${d.year.takeIf { it > 0 }?.toString() ?: "Год неизвестен"} · ${d.status.label}", style = MaterialTheme.typography.bodyMedium)
                                 Text(
                                     d.launchPriceUsd?.let { "Цена при выпуске: \$$it" } ?: "Цена при выпуске: $NO_DATA",
                                     style = MaterialTheme.typography.bodyMedium
@@ -206,6 +222,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
             }
 
             item { ScoreBreakdownCard(d, scoring) }
+            item { FactCheckCard(d) }
 
             val categories: List<Category?> = listOf(null) + Category.values().toList()
             items(categories, key = { categoryLabel(it) }) { c ->
@@ -292,7 +309,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                         Modifier.fillMaxWidth().clickable { nav.openDevice(g.id) }.padding(horizontal = pad, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${g.year}", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
+                        Text(g.year.takeIf { it > 0 }?.toString() ?: "—", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
                         Column(Modifier.weight(1f)) {
                             Text(g.name + if (g.id == id) "  (текущее)" else "")
                             ValueBar(
@@ -417,6 +434,9 @@ private fun BenchmarkCard(d: Device) {
             d.antutu?.let { Text("AnTuTu: $it", style = MaterialTheme.typography.bodyLarge) }
             d.geekbenchSingle?.let { Text("Geekbench 6, одно ядро: $it", style = MaterialTheme.typography.bodyLarge) }
             d.geekbenchMulti?.let { Text("Geekbench 6, все ядра: $it", style = MaterialTheme.typography.bodyLarge) }
+            d.benchmarks["phonearena.cameraScore"]?.let { Text("PhoneArena camera score: $it", style = MaterialTheme.typography.bodyLarge) }
+            d.benchmarks["phonearena.photoScore"]?.let { Text("PhoneArena фото: $it", style = MaterialTheme.typography.bodyMedium) }
+            d.benchmarks["phonearena.videoScore"]?.let { Text("PhoneArena видео: $it", style = MaterialTheme.typography.bodyMedium) }
             Text(
                 "Данные NanoReview: результаты телефона или, если их нет, его чипа. Это чужие тесты, а не измерения приложения.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -497,6 +517,44 @@ private fun SourcesCard(d: Device) {
     }
 }
 
+
+@Composable
+private fun FactCheckCard(d: Device) {
+    val report = FactCheckEngine.analyze(d)
+    val pad = LocalPad.current
+    val levelColor = when (report.level) {
+        com.devicebase.domain.usecase.FactCheckLevel.HIGH -> MaterialTheme.colorScheme.primary
+        com.devicebase.domain.usecase.FactCheckLevel.MEDIUM -> MaterialTheme.colorScheme.tertiary
+        com.devicebase.domain.usecase.FactCheckLevel.LOW -> MaterialTheme.colorScheme.error
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text("Фактчекинг Cezar", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Статус проверки: ", style = MaterialTheme.typography.bodyMedium)
+                Text(report.level.label, color = levelColor, fontWeight = FontWeight.SemiBold)
+            }
+            if (report.recognizedSources.isNotEmpty()) {
+                Text("Распознанные источники: ${report.recognizedSources.joinToString()}", style = MaterialTheme.typography.bodySmall)
+            Text("Поля с установленным происхождением: ${report.fieldCoverage}%. Это полнота атрибуции, а не вероятность истинности.", style = MaterialTheme.typography.bodySmall)
+            }
+            report.findings.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            Text("Проверка камеры: ${report.cameraEvidenceLevel.label}", style = MaterialTheme.typography.labelLarge)
+            Text(report.cameraNote, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Важно: достоверность не изменяет оценку смартфона. Балл корректируется только при наличии сопоставимых независимых измерений.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
 
 @Composable
 private fun VerifyCard(d: Device) {

@@ -3,12 +3,19 @@ package com.devicebase
 import com.devicebase.data.local.ComparisonDao
 import com.devicebase.data.local.DeviceDao
 import com.devicebase.data.local.DeviceEntity
+import com.devicebase.data.local.BrandCountRow
+import com.devicebase.data.local.SocDeviceCountRow
+import com.devicebase.data.local.DeviceRatingEntity
+import com.devicebase.data.local.DeviceRatingRow
+import com.devicebase.data.local.RatingCacheStateEntity
+import androidx.paging.PagingSource
 import com.devicebase.data.local.SavedComparisonEntity
 import com.devicebase.data.local.UserDao
 import com.devicebase.data.local.UserDataEntity
 import com.devicebase.data.repository.DeviceRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -23,6 +30,46 @@ private class FakeDeviceDao : DeviceDao {
     val state = MutableStateFlow<List<DeviceEntity>>(emptyList())
     override fun observeAll(): Flow<List<DeviceEntity>> = state
     override suspend fun count(): Int = state.value.size
+    override suspend fun catalogDeviceIds(): List<String> = state.value.filter { it.json.contains("TechAPI") || it.json.contains("NanoReview") }.map { it.id }
+    override suspend fun deleteDevices(ids: List<String>): Int {
+        val before = state.value.size
+        state.value = state.value.filterNot { it.id in ids }
+        return before - state.value.size
+    }
+    override suspend fun deleteUnsupportedDevices(): Int {
+        val allowed = setOf("Apple", "Samsung", "Google", "OnePlus", "Xiaomi", "Redmi", "POCO", "Nothing", "OPPO", "Vivo", "Realme", "iQOO", "Motorola", "Sony", "ASUS", "Huawei", "Honor", "ZTE", "Nubia", "Tecno", "Infinix", "Meizu", "Fairphone", "Sharp", "TCL", "Lenovo")
+        val before = state.value.size
+        state.value = state.value.filter { row -> allowed.any { it.equals(row.brand, ignoreCase = true) } }
+        return before - state.value.size
+    }
+    override suspend fun findByIds(ids: List<String>): List<DeviceEntity> = state.value.filter { it.id in ids }
+    override fun observeById(id: String): Flow<DeviceEntity?> = state.map { rows -> rows.firstOrNull { it.id == id } }
+    override suspend fun devicesBySeries(brand: String, series: String, limit: Int): List<DeviceEntity> =
+        state.value.filter { it.brand == brand && it.series == series }.sortedByDescending { it.year }.take(limit)
+    override suspend fun socDeviceCounts(): List<SocDeviceCountRow> =
+        state.value.groupingBy { it.soc }.eachCount().map { SocDeviceCountRow(it.key, it.value) }
+    override fun socPaging(soc: String): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
+    override fun brandPaging(brand: String, series: String?, year: Int?): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
+    override suspend fun brandSeries(brand: String): List<String> = state.value.filter { it.brand == brand }.map { it.series }.distinct()
+    override suspend fun brandYears(brand: String): List<Int> = state.value.filter { it.brand == brand }.map { it.year }.distinct().sortedDescending()
+    override suspend fun brandDeviceCount(brand: String): Int = state.value.count { it.brand == brand }
+    override suspend fun topNewest(limit: Int): List<DeviceEntity> = state.value.sortedByDescending { it.year }.take(limit)
+    override suspend fun brandCounts(): List<BrandCountRow> =
+        state.value.groupingBy { it.brand }.eachCount().map { BrandCountRow(it.key, it.value) }
+    override suspend fun topRatingRows(kind: String, limit: Int): List<DeviceRatingRow> = emptyList()
+    override fun paging(query: String, brandsCsv: String, yearFrom: Int?, maxPrice: Int?, minInches: Double?, maxInches: Double?, minRefresh: Int?, minRam: Int?, minStorage: Int?, minBattery: Int?, minWired: Double?, onlyIp: Boolean, only5g: Boolean, onlyWireless: Boolean, osFilter: String, framesCsv: String, socVendorsCsv: String, resolutionMin: Int?, sort: String): PagingSource<Int, DeviceEntity> = error("not used in repository unit tests")
+    override suspend fun brands(): List<String> = state.value.map { it.brand }.distinct()
+    override suspend fun maxYear(): Int = state.value.maxOfOrNull { it.year } ?: 0
+    override suspend fun pageAll(offset: Int, limit: Int): List<DeviceEntity> = state.value.sortedBy { it.id }.drop(offset).take(limit)
+    override suspend fun ratingCacheState(kind: String): RatingCacheStateEntity? = null
+    override suspend fun hasRatingCache(): Boolean = false
+    override suspend fun clearRatings() {}
+    override suspend fun clearRatingStates() {}
+    override suspend fun clearRatingsForKind(kind: String) {}
+    override suspend fun clearRatingStateForKind(kind: String) {}
+    override suspend fun upsertRatings(items: List<DeviceRatingEntity>) {}
+    override suspend fun setRatingCacheState(state: RatingCacheStateEntity) {}
+    override fun ratingPaging(kind: String, ascending: Boolean, brandsCsv: String, yearFrom: Int?, minPrice: Int?, maxPrice: Int?): PagingSource<Int, DeviceRatingRow> = error("not used in repository unit tests")
     override suspend fun upsertAll(items: List<DeviceEntity>) {
         val map = state.value.associateBy { it.id }.toMutableMap()
         items.forEach { map[it.id] = it }
@@ -90,6 +137,19 @@ class RepositoryTest {
         val user = r.userData.first().getValue("a")
         assertTrue(user.favorite)
         assertEquals("купить в январе", user.note)
+    }
+
+    @Test
+    fun staleCatalogVariantsAreRemovedButOtherSourcesRemain() = runBlocking {
+        val r = repo()
+        r.upsertDevices(listOf(
+            testDevice("samsung-s25-128", brand = "Samsung", name = "Galaxy S25").copy(sources = listOf("TechAPI")),
+            testDevice("samsung-s25-256", brand = "Samsung", name = "Galaxy S25").copy(sources = listOf("NanoReview")),
+            testDevice("pixel-online", brand = "Google", name = "Pixel online").copy(sources = listOf("GSMArena"))
+        ))
+        val removed = r.pruneStaleCatalogDevices(setOf("samsung-s25-256"))
+        assertEquals(1, removed)
+        assertEquals(setOf("samsung-s25-256", "pixel-online"), r.devices.first().map { it.id }.toSet())
     }
 
     @Test

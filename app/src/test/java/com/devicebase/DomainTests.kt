@@ -1,6 +1,8 @@
 package com.devicebase
 
 import com.devicebase.domain.usecase.Category
+import com.devicebase.domain.usecase.FactCheckEngine
+import com.devicebase.domain.usecase.FactCheckLevel
 import com.devicebase.domain.usecase.ComparisonEngine
 import com.devicebase.domain.usecase.Focus
 import com.devicebase.domain.usecase.FinderCriteria
@@ -68,6 +70,42 @@ class ScoringTest {
         assertEquals(68.0, testScoring.ipRank("IP68/IP69")!!, 0.0)
         assertEquals(0.0, testScoring.ipRank("Нет")!!, 0.0)
         assertNull(testScoring.ipRank(null))
+    }
+}
+
+class SparseDeviceScoringTest {
+    @Test
+    fun unknownSpecificationsDoNotCreateFakeScores() {
+        val sparse = testDevice("sparse").copy(
+            year = 0, soc = "Нет данных", displayInches = 0.0, resolution = "Нет данных",
+            refreshHz = null, panel = "Нет данных", peakNits = null,
+            ramGb = emptyList(), storageGb = emptyList(), batteryMah = 0,
+            wiredW = null, wirelessW = null, cameras = emptyList(), mainCameraMp = null,
+            weightG = 0, thicknessMm = null, ip = null, has5g = null, usb = null
+        )
+        assertNull(testScoring.score(sparse, Category.DISPLAY))
+        assertNull(testScoring.score(sparse, Category.PERFORMANCE))
+        assertNull(testScoring.score(sparse, Category.BATTERY))
+        assertNull(testScoring.score(sparse, Category.CHARGING))
+        assertNull(testScoring.score(sparse, Category.MEMORY))
+        assertNull(testScoring.score(sparse, Category.CONNECTIVITY))
+        assertNull(testScoring.score(sparse, Category.BODY))
+        assertNull(testScoring.rating(sparse, RatingKind.OVERALL))
+    }
+
+    @Test
+    fun onePerfectCategoryDoesNotQualifyForOverallRanking() {
+        val batteryOnly = testDevice("battery-only").copy(
+            year = 0, soc = "Нет данных", displayInches = 0.0, resolution = "Нет данных",
+            refreshHz = null, panel = "Нет данных", peakNits = null,
+            ramGb = emptyList(), storageGb = emptyList(), batteryMah = 6000,
+            wiredW = null, wirelessW = null, cameras = emptyList(), mainCameraMp = null,
+            weightG = 0, thicknessMm = null, ip = null, has5g = null, usb = null,
+            updateYears = null
+        )
+        assertEquals(100.0, testScoring.score(batteryOnly, Category.BATTERY)!!, 0.01)
+        assertFalse(testScoring.hasOverallCoverage(batteryOnly))
+        assertNull(testScoring.rating(batteryOnly, RatingKind.OVERALL))
     }
 }
 
@@ -187,5 +225,84 @@ class FinderTest {
             listOf(enduring), FinderCriteria(minInches = 5.0, maxInches = 6.0), testScoring
         )
         assertTrue(result.single().unmet.any { it.contains("Диагональ") })
+    }
+}
+
+class FactCheckEngineTest {
+    @Test
+    fun cameraCategoryUsesOnlyThePublishedNanoReviewRating() {
+        val device = testDevice("camera-test").copy(
+            nrCamera = 98,
+            cameras = listOf("Основная 200 МП", "Ультраширокая 12 МП", "Перископ 5x"),
+            mainCameraMp = 200,
+            benchmarks = mapOf(
+                "dxomark.photoScore" to "160",
+                "dxomark.videoScore" to "140",
+                "phonearena.cameraScore" to "159"
+            )
+        )
+        assertEquals(98.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        assertEquals(98.0, testScoring.rating(device, RatingKind.CAMERA)!!, 0.01)
+    }
+
+    @Test
+    fun cameraCategoryIsExcludedWhenNanoReviewRatingIsMissing() {
+        val device = testDevice("no-camera-rating").copy(
+            nrCamera = null,
+            cameras = listOf("Основная 200 МП", "Ультраширокая 12 МП"),
+            mainCameraMp = 200,
+            benchmarks = mapOf("dxomark.cameraScore" to "199")
+        )
+        assertNull(testScoring.score(device, Category.CAMERA))
+        assertNull(testScoring.rating(device, RatingKind.CAMERA))
+    }
+
+    @Test
+    fun nanoReviewCameraRatingIsNotAlteredByOtherSourcesOrHardware() {
+        val baseline = testDevice("baseline").copy(nrCamera = 82)
+        val enriched = baseline.copy(
+            cameras = listOf("Основная 200 МП", "Ультраширокая", "Перископ"),
+            mainCameraMp = 200,
+            benchmarks = mapOf(
+                "dxomark.cameraScore" to "200",
+                "phonearena.cameraScore" to "160"
+            )
+        )
+        assertEquals(testScoring.score(baseline, Category.CAMERA), testScoring.score(enriched, Category.CAMERA))
+        assertEquals(82.0, testScoring.score(enriched, Category.CAMERA)!!, 0.01)
+    }
+
+    @Test
+    fun cameraScoreWithoutIndependentLabEvidenceIsFlaggedButNotRewritten() {
+        val device = testDevice("apple").copy(
+            brand = "Apple",
+            nrCamera = 98,
+            sources = listOf("NanoReview (онлайн)"),
+            fieldSources = mapOf("nrCamera" to "nanoreview-online")
+        )
+        val report = FactCheckEngine.analyze(device)
+        assertEquals(FactCheckLevel.LOW, report.cameraEvidenceLevel)
+        assertTrue(report.cameraNote.contains("не найден"))
+        assertEquals(98, device.nrCamera)
+    }
+
+    @Test
+    fun brandNameDoesNotChangeFactCheckConfidence() {
+        val sources = listOf("NanoReview (онлайн)", "GSMArena (онлайн)", "Kimovil (онлайн)")
+        val apple = testDevice("a").copy(brand = "Apple", sources = sources, fieldSources = mapOf("soc" to "nanoreview-online"))
+        val android = testDevice("b").copy(brand = "Xiaomi", sources = sources, fieldSources = mapOf("soc" to "nanoreview-online"))
+        assertEquals(FactCheckEngine.analyze(apple).fieldCoverage, FactCheckEngine.analyze(android).fieldCoverage)
+    }
+
+    @Test
+    fun conflictingSourcesLowerConfidence() {
+        val base = testDevice("base").copy(
+            sources = listOf("NanoReview (онлайн)", "GSMArena (онлайн)"),
+            fieldSources = mapOf("soc" to "nanoreview-online"),
+            verification = null
+        )
+        val conflict = base.copy(verification = "conflict", verifyNote = "Различаются значения.")
+        assertEquals(FactCheckLevel.LOW, FactCheckEngine.analyze(conflict).level)
+        assertTrue(FactCheckEngine.analyze(conflict).findings.any { it.contains("Различаются значения") })
     }
 }

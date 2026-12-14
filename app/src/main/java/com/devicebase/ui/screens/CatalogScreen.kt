@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.CatalogFilter
 import com.devicebase.domain.model.SortOption
@@ -60,8 +61,9 @@ import com.devicebase.ui.SkeletonList
 @Composable
 fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
     val status by vm.status.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
-    val list by vm.catalog.collectAsStateWithLifecycle()
+    val catalogItems = vm.pagedCatalog.collectAsLazyPagingItems()
+    val brands by vm.catalogBrands.collectAsStateWithLifecycle()
+    val maxYear by vm.catalogMaxYear.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val sort by vm.sort.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
@@ -72,8 +74,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
 
     var showFilters by remember { mutableStateOf(false) }
     var showSort by remember { mutableStateOf(false) }
-    val brands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
-    val years = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2018..m).toList() }
+    val years = remember(maxYear) { (2005..maxYear).toList() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         OutlinedTextField(
@@ -91,7 +92,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
             shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
         )
         Text(
-            "Найдено: ${list.size}",
+            "Загружено: ${catalogItems.itemCount}",
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 2.dp)
@@ -132,7 +133,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
                 onRefresh = { vm.sync() },
                 modifier = Modifier.fillMaxSize()
             ) {
-                if (list.isEmpty()) {
+                if (catalogItems.itemCount == 0 && catalogItems.loadState.refresh !is androidx.paging.LoadState.Loading) {
                     EmptyState(
                         title = "Ничего не найдено",
                         text = "Попробуйте изменить запрос или ослабить фильтры.",
@@ -141,8 +142,27 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
                     )
                 } else {
                     LazyColumn(Modifier.fillMaxSize()) {
-                        items(list, key = { it.id }) { d ->
-                            DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds)
+                        if (catalogItems.itemCount == 0 && catalogItems.loadState.refresh is androidx.paging.LoadState.Loading) {
+                            item { androidx.compose.material3.CircularProgressIndicator(Modifier.padding(24.dp)) }
+                        }
+                        if (catalogItems.loadState.refresh is androidx.paging.LoadState.Error) {
+                            item {
+                                ErrorState(
+                                    "Не удалось загрузить страницу каталога",
+                                    onRetry = { catalogItems.retry() }
+                                )
+                            }
+                        }
+                        items(
+                            count = catalogItems.itemCount,
+                            key = { index -> catalogItems.peek(index)?.id ?: "catalog-placeholder-$index" }
+                        ) { index ->
+                            catalogItems[index]?.let { d ->
+                                DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds)
+                            }
+                        }
+                        if (catalogItems.loadState.append is androidx.paging.LoadState.Loading) {
+                            item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
                         }
                         item { Spacer(Modifier.height(16.dp)) }
                     }
@@ -160,7 +180,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
                 filter = filter,
                 brands = brands,
                 years = years,
-                count = list.size,
+                count = catalogItems.itemCount,
                 onChange = { vm.filter.value = it },
                 onClose = { showFilters = false }
             )
@@ -240,7 +260,7 @@ fun FilterSheet(filter: CatalogFilter, brands: List<String>, years: List<Int>, c
         SwitchRow("Есть защита IP", filter.onlyIp) { onChange(filter.copy(onlyIp = it)) }
         SwitchRow("Есть беспроводная зарядка", filter.onlyWireless) { onChange(filter.copy(onlyWireless = it)) }
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Показать результаты ($count)") }
+        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Применить фильтры") }
         Spacer(Modifier.height(24.dp))
     }
 }

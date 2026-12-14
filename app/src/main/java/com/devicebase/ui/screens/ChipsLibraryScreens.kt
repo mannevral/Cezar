@@ -48,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.navigation.NavHostController
 import com.devicebase.domain.model.Soc
 import com.devicebase.presentation.MainViewModel
@@ -62,7 +63,7 @@ import com.devicebase.ui.openDevice
 @Composable
 fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
     val socs by vm.socs.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val counts by vm.socDeviceCounts.collectAsStateWithLifecycle()
     val pad = LocalPad.current
     var vendor by remember { mutableStateOf<String?>(null) }
     var picked by remember { mutableStateOf(listOf<String>()) }
@@ -91,7 +92,7 @@ fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
                 item { EmptyState("Нет процессоров", "Для выбранного производителя в базе пока ничего нет.") }
             }
             items(list, key = { it.name }) { c ->
-                val count = devices.count { it.soc == c.name }
+                val count = counts[c.name] ?: 0
                 Row(
                     Modifier.fillMaxWidth().clickable { nav.openChip(c.name) }.padding(horizontal = pad, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -110,7 +111,7 @@ fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
                         )
                         ValueBar(c.classIndex / 100f, Modifier.padding(top = 4.dp))
                     }
-                    Text("  ${c.classIndex}", fontWeight = FontWeight.Bold)
+                    Text(if (c.classIndex > 0) "  ${c.classIndex}" else "  —", fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -135,7 +136,7 @@ private fun ChipCompareTable(chips: List<Soc>) {
                 "Ядер" to { c: Soc -> if (c.cores > 0) c.cores.toString() else "Нет данных" },
                 "CPU" to { c: Soc -> c.cpu },
                 "GPU" to { c: Soc -> c.gpu },
-                "Индекс класса" to { c: Soc -> c.classIndex.toString() }
+                "Индекс класса" to { c: Soc -> c.classIndex.takeIf { it > 0 }?.toString() ?: "Нет данных" }
             )
             Row {
                 Spacer(Modifier.width(96.dp))
@@ -159,13 +160,14 @@ private fun ChipCompareTable(chips: List<Soc>) {
 @Composable
 fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
     val socs by vm.socs.collectAsStateWithLifecycle()
-    val devices by vm.devices.collectAsStateWithLifecycle()
+    val counts by vm.socDeviceCounts.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
     val pad = LocalPad.current
     val chip = socs.firstOrNull { it.name == name }
-    val phones = remember(devices, name) { devices.filter { it.soc == name }.sortedByDescending { it.year } }
+    val phoneFlow = remember(name) { vm.pagedSocDevices(name) }
+    val phones = phoneFlow.collectAsLazyPagingItems()
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar(name, nav)
@@ -188,14 +190,20 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
                             chip.note?.let { Text(it) }
                             Text("CPU: ${chip.cpu}")
                             Text("GPU: ${chip.gpu}")
-                            Text("Индекс класса: ${chip.classIndex}/100")
+                            Text(if (chip.classIndex > 0) "Индекс класса: ${chip.classIndex}/100" else "Индекс класса: нет данных")
                             Text("NPU, модем, бенчмарки: Нет данных", color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.7f))
                         }
                     }
                 }
-                item { SectionTitle("Смартфоны с этим процессором (${phones.size})") }
-                if (phones.isEmpty()) item { EmptyState("Нет устройств", "В базе нет смартфонов с этим чипом.") }
-                items(phones, key = { it.id }) { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) }
+                item { SectionTitle("Смартфоны с этим процессором (${counts[name] ?: 0})") }
+                if (phones.itemCount == 0 && phones.loadState.refresh !is androidx.paging.LoadState.Loading) item { EmptyState("Нет устройств", "В базе нет смартфонов с этим чипом.") }
+                items(
+                    count = phones.itemCount,
+                    key = { index -> phones.peek(index)?.id ?: "chip-phone-$index" }
+                ) { index -> phones[index]?.let { d -> DeviceRowVm(vm, nav, d, scoring, user, settings.compareIds) } }
+                if (phones.loadState.append is androidx.paging.LoadState.Loading) {
+                    item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
             }
         }
     }
@@ -203,7 +211,6 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
 
 @Composable
 fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val user by vm.userData.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -212,10 +219,21 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
     var tab by remember { mutableStateOf(0) }
     val tabs = listOf("Избранное", "Хочу купить", "Мои", "История", "Сравнения")
 
-    val favorites = devices.filter { user[it.id]?.favorite == true }
-    val wishlist = devices.filter { user[it.id]?.wishlist == true }
-    val owned = devices.filter { user[it.id]?.owned == true }
-    val history = devices.filter { user[it.id]?.lastViewed != null }.sortedByDescending { user[it.id]?.lastViewed }
+    val deviceIds = remember(tab, user) {
+        when (tab) {
+            0 -> user.values.filter { it.favorite }.map { it.deviceId }
+            1 -> user.values.filter { it.wishlist }.map { it.deviceId }
+            2 -> user.values.filter { it.owned }.map { it.deviceId }
+            3 -> user.values.filter { it.lastViewed != null }.sortedByDescending { it.lastViewed }.map { it.deviceId }
+            else -> emptyList()
+        }
+    }
+    val deviceFlow = remember(deviceIds) { vm.devicesByIds(deviceIds) }
+    val deviceList by deviceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val historyIds = remember(user) { user.values.filter { it.lastViewed != null }.map { it.deviceId } }
+    val savedIds = remember(saved) { saved.flatMap { it.deviceIds }.distinct() }
+    val savedDeviceFlow = remember(savedIds) { vm.devicesByIds(savedIds) }
+    val savedDevices by savedDeviceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -224,13 +242,6 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
         }
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = pad) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
-        }
-        val deviceList = when (tab) {
-            0 -> favorites
-            1 -> wishlist
-            2 -> owned
-            3 -> history
-            else -> emptyList()
         }
         LazyColumn(Modifier.fillMaxSize()) {
             if (tab == 4) {
@@ -246,7 +257,7 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
                     ListItem(
                         headlineContent = { Text(c.name) },
                         supportingContent = {
-                            Text(c.deviceIds.mapNotNull { id -> devices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
+                            Text(c.deviceIds.mapNotNull { id -> savedDevices.firstOrNull { it.id == id }?.fullName }.joinToString(" vs "))
                         },
                         trailingContent = { IconButton(onClick = { vm.deleteComparison(c.id) }) { Icon(Icons.Filled.Delete, "Удалить") } },
                         modifier = Modifier.clickable {
@@ -256,7 +267,7 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
                     )
                 }
             } else {
-                if (tab == 3 && history.isNotEmpty()) {
+                if (tab == 3 && historyIds.isNotEmpty()) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(horizontal = pad), horizontalArrangement = Arrangement.End) {
                             TextButton(onClick = { vm.clearHistory() }) { Text("Очистить историю") }

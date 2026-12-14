@@ -52,6 +52,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.compose.collectAsLazyPagingItems
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.onEach
 import androidx.navigation.NavHostController
 import com.devicebase.domain.usecase.FinderCriteria
 import com.devicebase.domain.usecase.Focus
@@ -70,9 +73,10 @@ import com.devicebase.ui.openTop
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
     val kind by vm.ratingKind.collectAsStateWithLifecycle()
+    val allBrands by vm.catalogBrands.collectAsStateWithLifecycle()
+    val maxYear by vm.catalogMaxYear.collectAsStateWithLifecycle()
     val pad = LocalPad.current
 
     var brands by remember { mutableStateOf(setOf<String>()) }
@@ -85,19 +89,12 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
     val minPrice = minPriceText.toIntOrNull()
     val maxPrice = maxPriceText.toIntOrNull()
 
-    val ranked = rememberAsync(emptyList<Pair<com.devicebase.domain.model.Device, Double>>(), devices, scoring, kind, brands, yearFrom, ascending, minPrice, maxPrice) {
-        val filtered = devices.filter { d ->
-            val p = d.launchPriceUsd
-            val priceOk = (minPrice == null || (p != null && p >= minPrice)) &&
-                (maxPrice == null || (p != null && p <= maxPrice))
-            priceOk && (brands.isEmpty() || d.brand in brands) && (yearFrom == null || d.year >= yearFrom!!)
-        }
-        val scored = filtered.mapNotNull { d -> scoring.rating(d, kind)?.let { d to it } }
-        if (ascending) scored.sortedBy { it.second } else scored.sortedByDescending { it.second }
+    val yearOptions = remember(maxYear) { (2018..maxYear).toList() }
+    val rankedFlow = remember(kind, ascending, brands, yearFrom, minPrice, maxPrice, scoring) {
+        vm.pagedRatings(kind, ascending, brands, yearFrom, minPrice, maxPrice)
     }
-    val maxValue = ranked.maxOfOrNull { it.second } ?: 1.0
-    val allBrands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
-    val yearOptions = remember(devices) { val m = maxOf(devices.maxOfOrNull { it.year } ?: 0, java.time.LocalDate.now().year); (2018..m).toList() }
+    val ranked = rankedFlow.collectAsLazyPagingItems()
+    val maxValue = ranked.itemSnapshotList.items.maxOfOrNull { it.value } ?: 100.0
     val filtersActive = brands.isNotEmpty() || yearFrom != null || minPrice != null || maxPrice != null
 
     // Один прокручиваемый список: фильтры больше не вытесняют рейтинг с экрана.
@@ -166,20 +163,20 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${kind.label} · ${ranked.size} устройств",
+                    "${kind.label} · загружено ${ranked.itemCount}",
                     Modifier.weight(1f), style = MaterialTheme.typography.labelLarge
                 )
                 OutlinedButton(
-                    enabled = ranked.size >= 2,
+                    enabled = ranked.itemCount >= 2,
                     onClick = {
-                        vm.setCompare(ranked.take(3).map { it.first.id })
+                        vm.setCompare((0 until minOf(3, ranked.itemCount)).mapNotNull { ranked.peek(it)?.device?.id })
                         nav.openTop(Routes.COMPARE)
                     }
                 ) { Text("Топ-3 в сравнение") }
             }
         }
 
-        if (ranked.isEmpty()) {
+        if (ranked.itemCount == 0 && ranked.loadState.refresh !is androidx.paging.LoadState.Loading) {
             item {
                 EmptyState(
                     "Нет данных для рейтинга", "Для выбранных фильтров нет устройств с известной ценой или характеристиками.",
@@ -189,25 +186,43 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                 )
             }
         } else {
-            itemsIndexed(ranked, key = { _, it -> it.first.id }) { i, (d, value) ->
-                Row(
-                    Modifier.fillMaxWidth().clickable { nav.openDevice(d.id) }.padding(horizontal = pad, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("${i + 1}", Modifier.width(32.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) {
-                        Text(d.fullName, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "${d.year} · ${d.launchPriceUsd?.let { "\$$it" } ?: "цена: нет данных"}",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        ValueBar((value / maxValue).toFloat(), Modifier.padding(top = 4.dp))
+            if (ranked.itemCount == 0 && ranked.loadState.refresh is androidx.paging.LoadState.Loading) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                        Text("Подготавливаем рейтинг из каталога…", Modifier.padding(top = 12.dp))
                     }
-                    Text(
-                        if (kind == RatingKind.VALUE) "  ${value.fmt(1)}" else "  ${value.toInt()}",
-                        Modifier.width(56.dp), fontWeight = FontWeight.Bold
-                    )
                 }
+            }
+            items(
+                count = ranked.itemCount,
+                key = { index -> ranked.peek(index)?.device?.id ?: "rating-placeholder-$index" }
+            ) { i ->
+                ranked[i]?.let { item ->
+                    val d = item.device
+                    val value = item.value
+                    Row(
+                        Modifier.fillMaxWidth().clickable { nav.openDevice(d.id) }.padding(horizontal = pad, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("${i + 1}", Modifier.width(32.dp), fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                        Column(Modifier.weight(1f)) {
+                            Text(d.fullName, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${d.year} · ${d.launchPriceUsd?.let { "\$${it}" } ?: "цена: нет данных"}",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            ValueBar((value / maxValue).toFloat().coerceIn(0f, 1f), Modifier.padding(top = 4.dp))
+                        }
+                        Text(
+                            if (kind == RatingKind.VALUE) "  ${value.fmt(1)}" else "  ${value.toInt()}",
+                            Modifier.width(56.dp), fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+            if (ranked.loadState.append is androidx.paging.LoadState.Loading) {
+                item { androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth()) }
             }
             item {
                 Text(
@@ -222,8 +237,8 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
-    val devices by vm.devices.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
+    val allBrands by vm.catalogBrands.collectAsStateWithLifecycle()
     val pad = LocalPad.current
 
     var useBudget by remember { mutableStateOf(false) }
@@ -245,10 +260,13 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
         minRamGb = minRam ?: 0,
         minStorageGb = minStorage ?: 0
     )
-    val results = rememberAsync(emptyList<com.devicebase.domain.usecase.FinderResult>(), devices, scoring, useBudget, budget, useSize, size, weights, brands, minRam, minStorage) {
-        SmartphoneFinder.find(devices, criteria, scoring).take(10)
+    var calculating by remember { mutableStateOf(false) }
+    val resultsFlow = remember(criteria, scoring) {
+        vm.findRecommendations(criteria)
+            .onStart { calculating = true }
+            .onEach { calculating = false }
     }
-    val allBrands = rememberAsync(emptyList<String>(), devices) { devices.groupingBy { it.brand }.eachCount().entries.sortedByDescending { it.value }.map { it.key } }
+    val results by resultsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Подбор смартфона", nav)
@@ -299,7 +317,14 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold
                 )
             }
-            if (results.isEmpty()) {
+            if (results.isEmpty() && calculating) {
+                item {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        androidx.compose.material3.CircularProgressIndicator()
+                        Text("Сканируем каталог пакетами и рассчитываем рекомендации…", Modifier.padding(top = 12.dp))
+                    }
+                }
+            } else if (results.isEmpty()) {
                 item { EmptyState("Ничего не подошло", "Увеличьте бюджет, уберите бренды или снизьте требования к памяти.") }
             }
             itemsIndexed(results, key = { _, r -> r.device.id }) { i, r ->

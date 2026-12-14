@@ -3,6 +3,18 @@ package com.devicebase.data.source
 import com.devicebase.domain.model.Device
 
 /** Приводит данные разных источников к единому виду: единицы, названия брендов, формат разрешения. */
+object CatalogBrandPolicy {
+    val supportedBrands: Set<String> = setOf(
+        "Apple", "Samsung", "Google", "OnePlus", "Xiaomi", "Redmi", "POCO",
+        "Nothing", "OPPO", "Vivo", "Realme", "iQOO", "Motorola", "Sony", "ASUS",
+        "Huawei", "Honor", "ZTE", "Nubia", "Tecno", "Infinix", "Meizu",
+        "Fairphone", "Sharp", "TCL", "Lenovo"
+    )
+    const val MIN_COMPACT_RANKING_YEAR = 2020
+    fun isSupported(brand: String): Boolean =
+        supportedBrands.any { it.equals(brand.trim(), ignoreCase = true) }
+}
+
 object Normalizer {
 
     private val brandAliases = mapOf(
@@ -29,6 +41,13 @@ object Normalizer {
         "nubia" to "Nubia",
         "lenovo" to "Lenovo",
         "tecno" to "Tecno",
+        "honor" to "Honor",
+        "iqoo" to "iQOO",
+        "meizu" to "Meizu",
+        "fairphone" to "Fairphone",
+        "sharp" to "Sharp",
+        "tcl" to "TCL",
+        "lenovo" to "Lenovo",
         "infinix" to "Infinix"
     )
 
@@ -59,29 +78,41 @@ object Normalizer {
 
     fun normalize(d: Device): Device {
         val res = resolution(d.resolution) ?: d.resolution
+        val rawSoc = d.soc.trim().replace(Regex("\\s+"), " ")
+        val validSoc = Regex("(?i)(Snapdragon|Dimensity|Helio|Exynos|Tensor|Kirin|Unisoc|Apple\\s+A\\d|Bionic|A\\d{2}\\s+Bionic)")
+            .containsMatchIn(rawSoc) && !rawSoc.equals("Beta", ignoreCase = true)
         return d.copy(
             brand = brand(d.brand),
             name = d.name.trim().replace(Regex("\\s+"), " "),
-            resolution = res
+            resolution = res,
+            soc = rawSoc.takeIf { validSoc } ?: "Нет данных"
         )
     }
 }
 
 /** Проверка правдоподобия. Устройство с ошибками не попадает в базу. */
 object Validator {
+    /**
+     * Validation is intentionally permissive: only a stable phone identity is mandatory.
+     * Each present value is sanity-checked independently; missing RAM/cores/camera/battery
+     * or release year must not discard an otherwise valid smartphone.
+     */
     fun validate(d: Device, currentYear: Int = java.time.LocalDate.now().year): List<String> {
         val problems = mutableListOf<String>()
         if (d.id.isBlank()) problems += "пустой id"
         if (d.brand.isBlank() || d.name.isBlank()) problems += "нет бренда или названия"
-        if (d.year !in 2005..(currentYear + 1)) problems += "год ${d.year} вне диапазона"
-        if (d.displayInches !in 3.0..11.5) problems += "диагональ ${d.displayInches}″ вне диапазона"
+        if (d.year > 0 && d.year !in 2005..(currentYear + 1)) problems += "год ${d.year} вне диапазона"
+        if (d.displayInches > 0.0 && d.displayInches !in 3.0..11.5) problems += "диагональ ${d.displayInches}″ вне диапазона"
         d.refreshHz?.let { if (it !in 30..250) problems += "частота $it Гц вне диапазона" }
-        if (d.batteryMah !in 1000..12000) problems += "аккумулятор ${d.batteryMah} мАч вне диапазона"
-        if (d.weightG !in 80..800) problems += "вес ${d.weightG} г вне диапазона"
+        if (d.batteryMah > 0 && d.batteryMah !in 1000..12000) problems += "аккумулятор ${d.batteryMah} мАч вне диапазона"
+        if (d.weightG > 0 && d.weightG !in 70..800) problems += "вес ${d.weightG} г вне диапазона"
         d.thicknessMm?.let { if (it !in 1.0..25.0) problems += "толщина $it мм вне диапазона" }
-        if (!Regex("\\d{3,5}x\\d{3,5}").matches(d.resolution)) problems += "разрешение «${d.resolution}» не распознано"
+        if (d.resolution.isNotBlank() && d.resolution != "Нет данных" &&
+            !Regex("\\d{3,5}x\\d{3,5}").matches(d.resolution)) {
+            problems += "разрешение «${d.resolution}» не распознано"
+        }
         d.wiredW?.let { if (it < 0 || it > 300) problems += "зарядка $it Вт вне диапазона" }
-        d.launchPriceUsd?.let { if (it <= 0 || it > 5000) problems += "цена \$$it вне диапазона" }
+        d.launchPriceUsd?.let { if (it <= 0 || it > 5000) problems += "цена $$it вне диапазона" }
         return problems
     }
 }
