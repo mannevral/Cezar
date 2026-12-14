@@ -605,7 +605,8 @@ def compatible_variants(a, b):
     """Group regional/SKU editions under one marketed model, regardless of SoC."""
     # Chipset is deliberately NOT an identity boundary: the same marketed phone
     # may ship with Snapdragon in one region and Exynos/MediaTek in another.
-    # Keep display, resolution, battery, weight and camera conflicts as safeguards.
+    # Keep physical-size, battery, weight and camera conflicts as safeguards.
+    # Resolution is not a stable identity field across source datasets/regions.
     matches = 0
 
     def compare_number(key, tolerance):
@@ -619,11 +620,6 @@ def compatible_variants(a, b):
 
     if not compare_number("displayInches", lambda x, y: 0.20):
         return False
-    ra, rb = a.get("resolution"), b.get("resolution")
-    if _known_variant_value(ra) and _known_variant_value(rb):
-        if str(ra).lower() != str(rb).lower():
-            return False
-        matches += 1
     if not compare_number("batteryMah", lambda x, y: max(300, max(x, y) * 0.08)):
         return False
     if not compare_number("weightG", lambda x, y: 15):
@@ -634,7 +630,7 @@ def compatible_variants(a, b):
     # have only one or zero shared spec anchors; merge those unless known hardware conflicts above.
     return matches >= 1 or not any(
         _known_variant_value(a.get(key)) and _known_variant_value(b.get(key))
-        for key in ("displayInches", "resolution", "batteryMah", "weightG", "mainCameraMp")
+        for key in ("displayInches", "batteryMah", "weightG", "mainCameraMp")
     )
 
 
