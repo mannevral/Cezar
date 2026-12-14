@@ -360,7 +360,6 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
 @Composable
 private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
     val parts = remember(d, scoring) { scoring.explain(d) }
-    val camera = remember(d, scoring) { scoring.cameraBreakdown(d) }
     var open by rememberSaveable(d.id) { mutableStateOf(false) }
     var info by remember { mutableStateOf<ScorePart?>(null) }
     Card(
@@ -398,24 +397,6 @@ private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
                         )
                     }
                 }
-                Text("Разбор камеры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
-                listOf(
-                    "Фото · 35%" to camera.photo,
-                    "Видео · 25%" to camera.video,
-                    "Зум · 15%" to camera.zoom,
-                    "Ночная съёмка · 15%" to camera.night,
-                    "Универсальность · 10%" to camera.versatility
-                ).forEach { (label, value) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                        Text(value?.let { "${it.toInt()}/100" } ?: "нет данных", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                Text(
-                    camera.evidence,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "Итоговый балл — взвешенное среднее категорий, по которым есть данные. Нажмите на категорию, чтобы увидеть формулу.",
