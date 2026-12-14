@@ -13,43 +13,6 @@ import kotlinx.coroutines.flow.map
 
 enum class ThemeMode(val label: String) { SYSTEM("Системная"), LIGHT("Светлая"), DARK("Тёмная") }
 
-data class CameraCriterion(val enabled: Boolean = true, val weight: Int = 10)
-
-data class CameraCriteriaSettings(
-    val photo: CameraCriterion = CameraCriterion(weight = 35),
-    val video: CameraCriterion = CameraCriterion(weight = 25),
-    val zoom: CameraCriterion = CameraCriterion(weight = 15),
-    val night: CameraCriterion = CameraCriterion(weight = 15),
-    val versatility: CameraCriterion = CameraCriterion(weight = 10)
-) {
-    fun cacheKey(): Int = listOf(photo, video, zoom, night, versatility).hashCode()
-
-    fun encode(): String = listOf(photo, video, zoom, night, versatility)
-        .joinToString(",") { "${if (it.enabled) 1 else 0}:${it.weight.coerceIn(0, 100)}" }
-
-    companion object {
-        fun decode(raw: String?): CameraCriteriaSettings {
-            val defaults = CameraCriteriaSettings()
-            val parts = raw?.split(",") ?: return defaults
-            if (parts.size != 5) return defaults
-            fun parse(index: Int, fallback: CameraCriterion): CameraCriterion {
-                val pair = parts[index].split(":")
-                if (pair.size != 2) return fallback
-                val enabled = pair[0].toIntOrNull()?.let { it != 0 } ?: return fallback
-                val weight = pair[1].toIntOrNull()?.coerceIn(0, 100) ?: return fallback
-                return CameraCriterion(enabled, weight)
-            }
-            return CameraCriteriaSettings(
-                photo = parse(0, defaults.photo),
-                video = parse(1, defaults.video),
-                zoom = parse(2, defaults.zoom),
-                night = parse(3, defaults.night),
-                versatility = parse(4, defaults.versatility)
-            )
-        }
-    }
-}
-
 /** Каталог, который собирает GitHub Actions (tools/build_catalog.py) и публикует GitHub Pages. */
 const val DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/mannevral/Cezar/perf/streaming-100k-catalog/app/src/main/assets/catalog.json"
 
@@ -65,8 +28,7 @@ data class AppSettings(
     val remoteUrl: String = DEFAULT_CATALOG_URL,
     val compareIds: List<String> = emptyList(),
     val searchHistory: List<String> = emptyList(),
-    val lastSync: Long = 0L,
-    val cameraCriteria: CameraCriteriaSettings = CameraCriteriaSettings()
+    val lastSync: Long = 0L
 )
 
 private val Context.dataStore by preferencesDataStore(name = "devicebase_settings")
@@ -88,7 +50,6 @@ class SettingsRepository(private val context: Context) {
         val seedVersion = intPreferencesKey("seed_version")
         val catalogIndexVersion = intPreferencesKey("catalog_index_version")
         val lastSync = androidx.datastore.preferences.core.longPreferencesKey("last_sync")
-        val cameraCriteria = stringPreferencesKey("camera_criteria")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -104,8 +65,7 @@ class SettingsRepository(private val context: Context) {
             remoteUrl = p[K.remoteUrl] ?: DEFAULT_CATALOG_URL,
             compareIds = (p[K.compare] ?: "").split(",").filter { it.isNotBlank() },
             searchHistory = (p[K.history] ?: "").split("\n").filter { it.isNotBlank() },
-            lastSync = p[K.lastSync] ?: 0L,
-            cameraCriteria = CameraCriteriaSettings.decode(p[K.cameraCriteria])
+            lastSync = p[K.lastSync] ?: 0L
         )
     }
 
@@ -129,5 +89,4 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRemoteUrl(v: String) = edit { it[K.remoteUrl] = v.trim() }
     suspend fun setCompare(ids: List<String>) = edit { it[K.compare] = ids.joinToString(",") }
     suspend fun setHistory(items: List<String>) = edit { it[K.history] = items.joinToString("\n") }
-    suspend fun setCameraCriteria(value: CameraCriteriaSettings) = edit { it[K.cameraCriteria] = value.encode() }
 }
