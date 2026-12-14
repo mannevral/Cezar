@@ -28,7 +28,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.json.Json
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.ConcurrentHashMap
 
 class DeviceRepository(
     private val deviceDao: DeviceDao,
@@ -37,8 +36,7 @@ class DeviceRepository(
     private val json: Json
 ) {
     private val ratingBuildMutex = Mutex()
-    private val latestRatingScoringKeys = ConcurrentHashMap<String, Int>()
-    private val ratingAlgorithmVersion = 7
+    private val ratingAlgorithmVersion = 3
     // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
     // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
     @OptIn(kotlinx.coroutines.FlowPreview::class)
@@ -180,42 +178,25 @@ class DeviceRepository(
     data class RatedDevice(val device: Device, val value: Double)
 
     /** Build the selected rating index incrementally; only one small decoded batch exists at a time. */
-    suspend fun ensureRatingIndex(kind: RatingKind, scoring: Scoring) {
+    suspend fun ensureRatingIndex(kind: RatingKind, scoring: Scoring) = ratingBuildMutex.withLock {
+        val total = deviceDao.count()
+        val cached = deviceDao.ratingCacheState(kind.name)
         val scoringKey = 31 * scoring.cacheKey() + ratingAlgorithmVersion
-        // A slider can produce several scoring snapshots in quick succession. Mark the
-        // newest request before waiting for the mutex so an older queued build cannot
-        // finish last and leave a stale ranking behind.
-        latestRatingScoringKeys[kind.name] = scoringKey
-        ratingBuildMutex.withLock {
-            if (latestRatingScoringKeys[kind.name] != scoringKey) return@withLock
-            val total = deviceDao.count()
-            val cached = deviceDao.ratingCacheState(kind.name)
-            if (cached?.deviceCount == total && cached.scoringKey == scoringKey) return@withLock
-            deviceDao.clearRatingsForKind(kind.name)
-            deviceDao.clearRatingStateForKind(kind.name)
-            var offset = 0
-            while (offset < total) {
-                if (latestRatingScoringKeys[kind.name] != scoringKey) {
-                    deviceDao.clearRatingsForKind(kind.name)
-                    deviceDao.clearRatingStateForKind(kind.name)
-                    return@withLock
-                }
-                val rows = deviceDao.pageAll(offset, 200)
-                if (rows.isEmpty()) break
-                val ratings = rows.mapNotNull { row ->
-                    runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
-                        ?.let { device -> scoring.rating(device, kind)?.let { DeviceRatingEntity(kind.name, device.id, it) } }
-                }
-                if (ratings.isNotEmpty()) deviceDao.upsertRatings(ratings)
-                offset += rows.size
+        if (cached?.deviceCount == total && cached.scoringKey == scoringKey) return@withLock
+        deviceDao.clearRatingsForKind(kind.name)
+        deviceDao.clearRatingStateForKind(kind.name)
+        var offset = 0
+        while (offset < total) {
+            val rows = deviceDao.pageAll(offset, 200)
+            if (rows.isEmpty()) break
+            val ratings = rows.mapNotNull { row ->
+                runCatching { json.decodeFromString(Device.serializer(), row.json) }.getOrNull()
+                    ?.let { device -> scoring.rating(device, kind)?.let { DeviceRatingEntity(kind.name, device.id, it) } }
             }
-            if (latestRatingScoringKeys[kind.name] != scoringKey) {
-                deviceDao.clearRatingsForKind(kind.name)
-                deviceDao.clearRatingStateForKind(kind.name)
-                return@withLock
-            }
-            deviceDao.setRatingCacheState(RatingCacheStateEntity(kind.name, total, scoringKey))
+            if (ratings.isNotEmpty()) deviceDao.upsertRatings(ratings)
+            offset += rows.size
         }
+        deviceDao.setRatingCacheState(RatingCacheStateEntity(kind.name, total, scoringKey))
     }
 
     fun pagedRatings(
