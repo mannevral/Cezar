@@ -226,11 +226,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
             }
             item {
                 Text(
-                    if (kind == RatingKind.CAMERA) {
-                        "Приоритет тестам фото (35%), видео (25%) и зума (15%). Ночной тест учитывается только при наличии данных; без лабораторных результатов NanoReview служит запасным источником, а оценка только по модулям ограничена 55/100."
-                    } else {
-                        "Баллы рассчитываются по заявленным характеристикам. Это не лабораторные измерения."
-                    },
+                    "Баллы рассчитываются по заявленным характеристикам. Это не лабораторные измерения.",
                     Modifier.padding(pad), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
