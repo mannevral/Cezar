@@ -111,6 +111,10 @@ class DxOMarkCameraSource {
             .find(scoringText)?.groupValues?.getOrNull(1)?.let { values["dxomark.photoScore"] = it }
         Regex("\\b(\\d{2,3})\\s+Video\\b", RegexOption.IGNORE_CASE)
             .find(scoringText)?.groupValues?.getOrNull(1)?.let { values["dxomark.videoScore"] = it }
+        Regex("\\b(\\d{2,3})\\s+Zoom\\b", RegexOption.IGNORE_CASE)
+            .find(scoringText)?.groupValues?.getOrNull(1)?.let { values["dxomark.zoomScore"] = it }
+        Regex("\\b(\\d{2,3})\\s+Night\\b", RegexOption.IGNORE_CASE)
+            .find(scoringText)?.groupValues?.getOrNull(1)?.let { values["dxomark.nightScore"] = it }
         return values
     }
 
