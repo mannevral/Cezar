@@ -254,12 +254,15 @@ class FactCheckEngineTest {
     }
 
     @Test
-    fun nanoReviewCameraIsFallbackAndNotAveragedWithLabScores() {
+    fun aggregateCameraScoresAreNotMistakenForIndependentCriteria() {
         val device = testDevice("camera-fallback").copy(
             nrCamera = 98,
             benchmarks = mapOf("phonearena.cameraScore" to "160")
         )
-        assertEquals(100.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        // Aggregate provider scores do not reveal separate photo/video/zoom/night results.
+        // With only an ultrawide camera in the fixture, hardware versatility is 60,
+        // and the hardware-only safeguard limits the category score to 55% of that.
+        assertEquals(33.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
     }
 
     @Test
