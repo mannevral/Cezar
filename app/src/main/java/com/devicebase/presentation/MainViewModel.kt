@@ -28,7 +28,6 @@ import com.devicebase.data.source.withRetry
 import com.devicebase.data.repository.DeviceRepository
 import com.devicebase.data.repository.DeviceRepository.RatedDevice
 import com.devicebase.data.settings.AppSettings
-import com.devicebase.data.settings.CameraCriteriaSettings
 import com.devicebase.data.settings.SettingsRepository
 import com.devicebase.data.settings.ThemeMode
 import com.devicebase.domain.model.CatalogFilter
@@ -45,7 +44,6 @@ import com.devicebase.domain.usecase.FinderResult
 import com.devicebase.domain.usecase.SmartphoneFinder
 import com.devicebase.domain.usecase.Scoring
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,13 +89,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.get(app)
     val repo = DeviceRepository(db.deviceDao(), db.userDao(), db.comparisonDao(), json)
     private val settingsRepo = SettingsRepository(app)
-    // Slider drags can emit many full settings snapshots. A single conflated writer
-    // guarantees the last selected values are persisted; concurrent launch-per-tick
-    // writes could otherwise finish out of order and make the UI appear to alternate.
-    private val cameraCriteriaUpdates = Channel<CameraCriteriaSettings>(Channel.CONFLATED)
-    private val cameraCriteriaWriter = viewModelScope.launch {
-        for (criteria in cameraCriteriaUpdates) settingsRepo.setCameraCriteria(criteria)
-    }
     private val remote = HttpCatalogSource(json)
     private val nanoReviewDetails = NanoReviewDeviceSource()
     private val gsmArenaDetails = GsmArenaDeviceSource()
@@ -116,9 +107,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _socs = MutableStateFlow<List<Soc>>(emptyList())
     val socs: StateFlow<List<Soc>> = _socs
 
-    val scoring: StateFlow<Scoring> = combine(_socs, settings) { list, appSettings ->
-        Scoring(list.associateBy { it.name }, appSettings.cameraCriteria)
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, Scoring(emptyMap()))
+    val scoring: StateFlow<Scoring> = _socs
+        .map { list -> Scoring(list.associateBy { it.name }) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, Scoring(emptyMap()))
 
     // Full snapshots are only collected by screens that truly need cross-device calculations.
     // Once a destination stops collecting, replay is cleared so a 100k-device snapshot is releasable.
@@ -754,7 +745,4 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncWorker.schedule(getApplication(), v)
     }
     fun setRemoteUrl(v: String) = viewModelScope.launch { settingsRepo.setRemoteUrl(v) }
-    fun setCameraCriteria(v: CameraCriteriaSettings) {
-        cameraCriteriaUpdates.trySend(v)
-    }
 }
