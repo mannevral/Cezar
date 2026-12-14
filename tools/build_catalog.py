@@ -594,23 +594,12 @@ def _known_variant_value(value):
     return not (isinstance(value, (int, float)) and not isinstance(value, bool) and value == 0)
 
 
-def _variant_soc(value):
-    if not _known_variant_value(value):
-        return None
-    return re.sub(
-        r"[^a-z0-9]+", "",
-        re.sub(r"\b(?:qualcomm|mediatek|samsung|hisilicon|apple|google)\b", "", str(value).lower()),
-    )
-
-
 def compatible_variants(a, b):
-    """Conservative hardware check: at least two matching anchors, no material conflict."""
+    """Group regional/SKU editions under one marketed model, regardless of SoC."""
+    # Chipset is deliberately NOT an identity boundary: the same marketed phone
+    # may ship with Snapdragon in one region and Exynos/MediaTek in another.
+    # Keep display, resolution, battery, weight and camera conflicts as safeguards.
     matches = 0
-    soc_a, soc_b = _variant_soc(a.get("soc")), _variant_soc(b.get("soc"))
-    if soc_a and soc_b:
-        if soc_a != soc_b:
-            return False
-        matches += 1
 
     def compare_number(key, tolerance):
         nonlocal matches
@@ -638,7 +627,7 @@ def compatible_variants(a, b):
     # have only one or zero shared spec anchors; merge those unless known hardware conflicts above.
     return matches >= 1 or not any(
         _known_variant_value(a.get(key)) and _known_variant_value(b.get(key))
-        for key in ("soc", "displayInches", "resolution", "batteryMah", "weightG", "mainCameraMp")
+        for key in ("displayInches", "resolution", "batteryMah", "weightG", "mainCameraMp")
     )
 
 
