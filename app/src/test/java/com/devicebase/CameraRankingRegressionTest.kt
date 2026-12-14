@@ -100,10 +100,12 @@ class CameraRankingRegressionTest {
 
     @Test
     fun cameraSliderWeightsChangeScoreWithoutOrderDependentState() {
-        val device = testDevice("weighted-camera").copy(
+        val baseDevice = testDevice("weighted-camera")
+        val device = baseDevice.copy(
             benchmarks = mapOf(
                 "phonearena.photoScore" to "160",
-                "phonearena.videoScore" to "80"
+                "phonearena.videoScore" to "80",
+                "phonearena.model" to baseDevice.fullName
             )
         )
         val photoPriority = CameraCriteriaSettings(
@@ -133,7 +135,10 @@ class CameraRankingRegressionTest {
         val device = testDevice("honor-90").copy(
             brand = "HONOR",
             name = "90",
-            benchmarks = mapOf("phonearena.photoScore" to "159")
+            benchmarks = mapOf(
+                "phonearena.photoScore" to "159",
+                "phonearena.model" to "HONOR 90"
+            )
         )
 
         val breakdown = testScoring.cameraBreakdown(device)
