@@ -230,12 +230,50 @@ class FinderTest {
 
 class FactCheckEngineTest {
     @Test
-    fun cameraScoreCombinesNanoReviewAndPhoneArenaWithoutBrandBias() {
+    fun cameraScorePrioritizesMeasuredPhotoVideoZoomAndVersatility() {
         val device = testDevice("camera-test").copy(
-            nrCamera = 80,
+            nrCamera = 99,
+            cameras = listOf("Основная 50 МП", "Ультраширокая 12 МП", "Перископ 5x"),
+            benchmarks = mapOf(
+                "dxomark.photoScore" to "160",
+                "dxomark.videoScore" to "140",
+                "dxomark.zoomScore" to "150",
+                "phonearena.photoScore" to "128",
+                "phonearena.videoScore" to "120",
+                "phonearena.zoom" to "128"
+            )
+        )
+        val breakdown = testScoring.cameraBreakdown(device)
+        assertEquals(80.0, breakdown.photo!!, 0.01)
+        assertEquals(70.0, breakdown.video!!, 0.01)
+        assertEquals(80.0, breakdown.zoom!!, 0.01)
+        assertEquals(100.0, breakdown.versatility!!, 0.01)
+        assertNull(breakdown.night)
+        assertTrue(breakdown.total!! < 99.0)
+        assertTrue(breakdown.evidence.contains("ночной тест не найден"))
+    }
+
+    @Test
+    fun nanoReviewCameraIsFallbackAndNotAveragedWithLabScores() {
+        val device = testDevice("camera-fallback").copy(
+            nrCamera = 98,
             benchmarks = mapOf("phonearena.cameraScore" to "160")
         )
-        assertEquals(90.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        assertEquals(100.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+    }
+
+    @Test
+    fun hardwareOnlyCameraScoreIsCappedAndIgnoresMegapixelInflation() {
+        val simple = testDevice("simple").copy(
+            nrCamera = null, cameras = listOf("Основная 200 МП"), mainCameraMp = 200
+        )
+        val versatile = testDevice("versatile").copy(
+            nrCamera = null,
+            cameras = listOf("Основная 50 МП", "Ультраширокая 12 МП", "Перископ 5x"),
+            mainCameraMp = 50
+        )
+        assertEquals(22.0, testScoring.score(simple, Category.CAMERA)!!, 0.01)
+        assertEquals(55.0, testScoring.score(versatile, Category.CAMERA)!!, 0.01)
     }
 
     @Test
