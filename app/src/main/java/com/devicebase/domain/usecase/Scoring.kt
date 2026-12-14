@@ -203,7 +203,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     private fun cameraVersatility(d: Device): Double? {
         if (d.cameras.isEmpty()) return null
         val text = d.cameras.joinToString(" ").lowercase()
-        val ultraWide = listOf("ультрашир", "сверхшир", "ultra-wide", "ultrawide", "ultra wide").any(text::contains)
+        val ultraWide = listOf("ультрашир", "сверхшир", "ultra-wide", "ultrawide", "ultra wide").any { text.contains(it) }
         val tele = listOf("телефото", "telephoto", "телеобъектив", "оптический зум").any(text::contains)
         val periscope = listOf("перископ", "periscope").any(text::contains)
         // This is a hardware-coverage score only, deliberately capped at 100.
