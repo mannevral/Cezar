@@ -150,8 +150,11 @@ object CatalogMerger {
                     // Lower-priority/local snapshots must not restore stale PhoneArena
                     // keys after the measured source has refreshed or removed them.
                     val currentPhoneArena = current.filterKeys { it.startsWith("phonearena.") }
+                    val currentOtherProviders = current.filterKeys { !it.startsWith("phonearena.") }
                     val otherProviders = additions.filterKeys { !it.startsWith("phonearena.") }
-                    device = field.set(device, currentPhoneArena + otherProviders)
+                    device = field.set(device, currentPhoneArena + currentOtherProviders + otherProviders)
+                    val incomingOrigins = other.fieldSources.filterKeys { it in otherProviders.keys }
+                    device = device.copy(fieldSources = device.fieldSources + incomingOrigins)
                 }
                 continue
             }
