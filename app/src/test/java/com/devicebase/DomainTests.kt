@@ -240,7 +240,8 @@ class FactCheckEngineTest {
                 "dxomark.zoomScore" to "150",
                 "phonearena.photoScore" to "128",
                 "phonearena.videoScore" to "120",
-                "phonearena.zoom" to "128"
+                "phonearena.zoom" to "128",
+                "phonearena.model" to "Test camera-test"
             )
         )
         val breakdown = testScoring.cameraBreakdown(device)
