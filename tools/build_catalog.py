@@ -156,13 +156,13 @@ def merge_techapi_variants(base, other):
 
 
 def compatible_model_variants(a, b):
-    """Не объединяем одинаково названные модели с реально разным базовым железом."""
-    for key in ("soc", "resolution"):
-        x, y = a.get(key), b.get(key)
-        if x not in (None, "", "Нет данных") and y not in (None, "", "Нет данных") and str(x).casefold() != str(y).casefold():
-            return False
+    """Сверяет физический формат одноимённых SKU, но не разделяет их по SoC/разрешению."""
+    # Один и тот же маркетинговый телефон может иметь разные SoC по регионам.
+    # Разрешение также не является надёжным ID: источники иногда дают разные
+    # форматы/округления для одной панели. Сохраняем только проверку диагонали,
+    # чтобы не склеить обычную и Plus/Max-модель при ошибочном одинаковом имени.
     x, y = a.get("displayInches"), b.get("displayInches")
-    if x not in (None, 0) and y not in (None, 0) and abs(float(x) - float(y)) > 0.15:
+    if x not in (None, 0) and y not in (None, 0) and abs(float(x) - float(y)) > 0.20:
         return False
     return True
 
