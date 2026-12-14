@@ -543,8 +543,7 @@ _VARIANT_MARKET = re.compile(
     r"\b(?:global|dual\s*sim|single\s*sim|sim|e[\s-]?sim|"
     r"td[\s-]*lte|lte[\s-]*a|latam|mea|europe|european|india|indian|"
     r"china|chinese|cn|us|usa|jp|japan|hk|hong\s*kong|ca|mx|"
-    r"unlocked|carrier|international|version|uw|cdma|gsm|"
-    r"5g)\b",
+    r"unlocked|carrier|international|version|uw|cdma|gsm)\b",
     re.I,
 )
 _VARIANT_COLOURS = re.compile(
@@ -581,10 +580,11 @@ def variant_group_key(device):
     # A model-only code such as "SM-G991B" must never become a shared empty key.
     if len(model.split()) < 2:
         return None
+    # Release-year folder is not model identity: the same SKU can be mirrored
+    # under multiple years by source datasets. Hardware checks below separate generations.
     return (
         str(device.get("brand") or "").strip().lower(),
         model,
-        int(device.get("year") or 0),
     )
 
 
@@ -634,7 +634,12 @@ def compatible_variants(a, b):
         return False
     if not compare_number("mainCameraMp", lambda x, y: 8):
         return False
-    return matches >= 2
+    # The normalized marketed name is already identical. Sparse source rows often
+    # have only one or zero shared spec anchors; merge those unless known hardware conflicts above.
+    return matches >= 1 or not any(
+        _known_variant_value(a.get(key)) and _known_variant_value(b.get(key))
+        for key in ("soc", "displayInches", "resolution", "batteryMah", "weightG", "mainCameraMp")
+    )
 
 
 def _variant_completeness(device):
@@ -953,6 +958,8 @@ def main():
             device["series"] = device["brand"]
     devices, collapsed_variants = merge_device_variants(devices)
     print(f"Объединено SKU-вариантов в общие модели: {collapsed_variants}; осталось моделей: {len(devices)}")
+    from collections import Counter
+    print("Топ брендов после дедупликации: " + ", ".join(f"{brand}: {count}" for brand, count in Counter(d["brand"] for d in devices).most_common(12)))
     kimovil_prices(devices)
 
     app_out = os.environ.get("APP_OUT", "app/src/main/assets/catalog.json")
