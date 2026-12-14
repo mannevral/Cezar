@@ -1,5 +1,6 @@
 name: Build stable release APK
 # Run unit tests before packaging every release candidate.
+# Camera-ranking regression coverage is included on this branch.
 
 on:
   push:
