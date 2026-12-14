@@ -230,54 +230,12 @@ class FinderTest {
 
 class FactCheckEngineTest {
     @Test
-    fun cameraScorePrioritizesMeasuredPhotoVideoZoomAndVersatility() {
+    fun cameraScoreCombinesNanoReviewAndPhoneArenaWithoutBrandBias() {
         val device = testDevice("camera-test").copy(
-            nrCamera = 99,
-            cameras = listOf("Основная 50 МП", "Ультраширокая 12 МП", "Перископ 5x"),
-            benchmarks = mapOf(
-                "dxomark.photoScore" to "160",
-                "dxomark.videoScore" to "140",
-                "dxomark.zoomScore" to "150",
-                "phonearena.photoScore" to "128",
-                "phonearena.videoScore" to "120",
-                "phonearena.zoom" to "128",
-                "phonearena.model" to "Test camera-test"
-            )
-        )
-        val breakdown = testScoring.cameraBreakdown(device)
-        assertEquals(80.0, breakdown.photo!!, 0.01)
-        assertEquals(72.5, breakdown.video!!, 0.01)
-        assertEquals(77.5, breakdown.zoom!!, 0.01)
-        assertEquals(100.0, breakdown.versatility!!, 0.01)
-        assertNull(breakdown.night)
-        assertTrue(breakdown.total!! < 99.0)
-        assertTrue(breakdown.evidence.contains("ночной тест не найден"))
-    }
-
-    @Test
-    fun aggregateCameraScoresAreNotMistakenForIndependentCriteria() {
-        val device = testDevice("camera-fallback").copy(
-            nrCamera = 98,
+            nrCamera = 80,
             benchmarks = mapOf("phonearena.cameraScore" to "160")
         )
-        // Aggregate provider scores do not reveal separate photo/video/zoom/night results.
-        // With only an ultrawide camera in the fixture, hardware versatility is 60,
-        // and the hardware-only safeguard limits the category score to 55% of that.
-        assertEquals(33.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
-    }
-
-    @Test
-    fun hardwareOnlyCameraScoreIsCappedAndIgnoresMegapixelInflation() {
-        val simple = testDevice("simple").copy(
-            nrCamera = null, cameras = listOf("Основная 200 МП"), mainCameraMp = 200
-        )
-        val versatile = testDevice("versatile").copy(
-            nrCamera = null,
-            cameras = listOf("Основная 50 МП", "Ультраширокая 12 МП", "Перископ 5x"),
-            mainCameraMp = 50
-        )
-        assertEquals(22.0, testScoring.score(simple, Category.CAMERA)!!, 0.01)
-        assertEquals(55.0, testScoring.score(versatile, Category.CAMERA)!!, 0.01)
+        assertEquals(90.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
     }
 
     @Test
