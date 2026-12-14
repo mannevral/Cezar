@@ -2,6 +2,7 @@ package com.devicebase.domain.usecase
 
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.model.Soc
+import com.devicebase.data.settings.CameraCriteriaSettings
 import kotlin.math.ln
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.sqrt
@@ -50,12 +51,15 @@ enum class RatingKind(val label: String, val unit: String) {
  * и не по результатам собственных тестов. Формулы описаны в README.
  * Если данных для категории нет, возвращается null и категория не участвует в сравнении.
  */
-class Scoring(private val socs: Map<String, Soc>) {
+class Scoring(
+    private val socs: Map<String, Soc>,
+    private val cameraCriteria: CameraCriteriaSettings = CameraCriteriaSettings()
+) {
 
     private companion object { const val MIN_OVERALL_CATEGORIES = 5 }
 
     /** Stable across app launches; used to validate persisted rating indexes. */
-    fun cacheKey(): Int = socs.hashCode()
+    fun cacheKey(): Int = 31 * socs.hashCode() + cameraCriteria.cacheKey()
 
     fun soc(d: Device): Soc? = socs[d.soc]
 
@@ -212,78 +216,77 @@ class Scoring(private val socs: Map<String, Soc>) {
     }
 
     fun cameraBreakdown(d: Device): CameraScoreBreakdown {
-        // DXOMARK native camera/photo/video/zoom scores are on an approximately 0–200 scale.
-        // PhoneArena's published camera benchmark is normalized against its 0–160 reference.
-        val dxoPhoto = normalizedBenchmark(d, "dxomark.photoScore", 200.0)
-        val paPhoto = normalizedBenchmark(d, "phonearena.photoScore", 160.0)
-        val dxoVideo = normalizedBenchmark(d, "dxomark.videoScore", 200.0)
-        val paVideo = normalizedBenchmark(d, "phonearena.videoScore", 160.0)
-        val dxoZoom = normalizedBenchmark(d, "dxomark.zoomScore", 200.0)
-        val paZoom = normalizedBenchmark(d, "phonearena.zoom", 160.0)
-        val dxoNight = normalizedBenchmark(d, "dxomark.nightScore", 200.0)
-        val photo = averageKnown(listOf(dxoPhoto, paPhoto))
-        val video = averageKnown(listOf(dxoVideo, paVideo))
-        val zoom = averageKnown(listOf(dxoZoom, paZoom))
-        val night = dxoNight
+        // Each provider is normalized only within the same test dimension.
+        val photo = averageKnown(listOf(
+            normalizedBenchmark(d, "dxomark.photoScore", 200.0),
+            normalizedBenchmark(d, "phonearena.photoScore", 160.0)
+        ))
+        val video = averageKnown(listOf(
+            normalizedBenchmark(d, "dxomark.videoScore", 200.0),
+            normalizedBenchmark(d, "phonearena.videoScore", 160.0)
+        ))
+        val zoom = averageKnown(listOf(
+            normalizedBenchmark(d, "dxomark.zoomScore", 200.0),
+            normalizedBenchmark(d, "phonearena.zoom", 160.0)
+        ))
+        val night = normalizedBenchmark(d, "dxomark.nightScore", 200.0)
         val versatility = cameraVersatility(d)
 
-        val measured = listOf(photo, video, zoom, night).any { it != null } ||
-            normalizedBenchmark(d, "dxomark.cameraScore", 200.0) != null ||
-            normalizedBenchmark(d, "phonearena.cameraScore", 160.0) != null
+        val broadTest = averageKnown(listOf(
+            normalizedBenchmark(d, "dxomark.cameraScore", 200.0),
+            normalizedBenchmark(d, "phonearena.cameraScore", 160.0)
+        ))
+        val hasComponentTests = listOf(photo, video, zoom, night).any { it != null }
 
-        if (!measured) {
-            val fallback = d.nrCamera?.toDouble()?.takeIf { it >= 0.0 }
-                ?: versatility?.times(0.55)
-            return CameraScoreBreakdown(
-                total = fallback, photo = null, video = null, zoom = null, night = null,
-                versatility = versatility,
-                evidence = when {
-                    d.nrCamera != null -> "Только агрегированная оценка NanoReview; независимых тестов по компонентам нет."
-                    versatility != null -> "Только набор модулей камеры; качество фото и видео не измерено. Балл ограничен 55/100."
-                    else -> "Недостаточно данных для оценки камеры."
-                }
-            )
-        }
-
-        val dxoOverall = normalizedBenchmark(d, "dxomark.cameraScore", 200.0)
-        val paOverall = normalizedBenchmark(d, "phonearena.cameraScore", 160.0)
-        // If a lab has only a global result, use it as a broad test component without
-        // pretending it is a separate photo or video result.
-        val broadTest = averageKnown(listOf(dxoOverall, paOverall))
-        // A lab's global camera score is already an aggregate test result. When no
-        // category-specific lab measurements exist, use it directly rather than
-        // blending it with a hardware checklist or NanoReview's unrelated scale.
-        if (photo == null && video == null && zoom == null && night == null && broadTest != null) {
+        // Aggregate-only results remain aggregate-only; they are never copied into
+        // photo/video/zoom/night or mixed with the hardware checklist.
+        if (!hasComponentTests && broadTest != null) {
             return CameraScoreBreakdown(
                 total = broadTest, photo = null, video = null, zoom = null, night = null,
                 versatility = versatility,
-                evidence = "Агрегированная оценка независимого теста; разбивки по фото/видео/зуму нет."
+                evidence = "Только общий балл независимого теста; разбивки по критериям нет, настройки критериев на него не влияют."
             )
         }
-        val components = buildList {
-            if (photo != null) add(photo to 35.0)
-            if (video != null) add(video to 25.0)
-            if (zoom != null) add(zoom to 15.0)
-            if (night != null) add(night to 15.0)
-            if (versatility != null) add(versatility to 10.0)
-            if (isEmpty() && broadTest != null) add(broadTest to 100.0)
-            else if (photo == null && video == null && zoom == null && night == null && broadTest != null) {
-                add(broadTest to 90.0)
-                if (versatility != null) add(versatility to 10.0)
+        if (!hasComponentTests) {
+            val nanoReviewAggregate = d.nrCamera?.toDouble()?.takeIf { it >= 0.0 }
+            if (nanoReviewAggregate != null) {
+                return CameraScoreBreakdown(
+                    total = nanoReviewAggregate, photo = null, video = null, zoom = null, night = null,
+                    versatility = versatility,
+                    evidence = "Только общий балл NanoReview; он не считается отдельными тестами фото, видео или зума."
+                )
             }
         }
-        val totalWeight = components.sumOf { it.second }
-        val total = components.takeIf { totalWeight > 0.0 }
-            ?.sumOf { it.first * it.second }?.div(totalWeight)
+
+        val configured = listOf(
+            Triple(photo, cameraCriteria.photo, "фото"),
+            Triple(video, cameraCriteria.video, "видео"),
+            Triple(zoom, cameraCriteria.zoom, "зум"),
+            Triple(night, cameraCriteria.night, "ночная съёмка"),
+            Triple(versatility, cameraCriteria.versatility, "универсальность")
+        )
+        val included = configured.filter { (score, criterion, _) ->
+            score != null && criterion.enabled && criterion.weight > 0
+        }
+        val totalWeight = included.sumOf { it.second.weight }
+        val total = included.takeIf { totalWeight > 0 }
+            ?.sumOf { it.first!! * it.second.weight }?.div(totalWeight.toDouble())
+
+        // Hardware coverage is not image quality. If it is the only evidence,
+        // retain the conservative 55/100 ceiling and respect the versatility toggle.
+        val hardwareOnly = !hasComponentTests
+        val hardwareFallback = if (hardwareOnly && cameraCriteria.versatility.enabled &&
+            cameraCriteria.versatility.weight > 0) versatility?.times(0.55) else null
+        val finalTotal = total ?: hardwareFallback
         val evidence = buildList {
-            if (photo != null) add("фото")
-            if (video != null) add("видео")
-            if (zoom != null) add("зум")
-            if (night != null) add("ночная съёмка")
-            if (versatility != null) add("набор модулей")
+            configured.forEach { (score, criterion, label) ->
+                if (score != null && criterion.enabled && criterion.weight > 0) add(label)
+            }
+            if (included.isEmpty() && hardwareFallback != null) add("только набор модулей (оценка ограничена 55/100)")
             if (night == null) add("ночной тест не найден")
+            if (included.isEmpty() && hardwareFallback == null) add("нет включённых критериев с данными")
         }.joinToString(", ")
-        return CameraScoreBreakdown(total, photo, video, zoom, night, versatility, evidence)
+        return CameraScoreBreakdown(finalTotal, photo, video, zoom, night, versatility, evidence)
     }
 
     private fun cameraScore(d: Device): Double? = cameraBreakdown(d).total
@@ -292,7 +295,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     fun methodology(c: Category): String = when (c) {
         Category.DISPLAY -> "Частота обновления (до 30 баллов, максимум при 144 Гц) + яркость (до 30, максимум 4500 нит) + плотность пикселей (до 25, максимум 500 ppi) + OLED-матрица (15)."
         Category.PERFORMANCE -> "По измерениям: AnTuTu (вес 50%, шкала до 5,2 млн) и Geekbench 6 — все ядра (25%, до 13 000) и одно ядро (25%, до 4 200). Результаты берутся у самого телефона, а если их нет — у его чипа (NanoReview). Если измерений нет совсем, берётся оценка производительности NanoReview, а затем редакторский индекс чипа."
-        Category.CAMERA -> "Приоритет независимым тестам: фото — 35%, видео — 25%, зум — 15%, ночная съёмка — 15%, универсальность набора модулей — 10%. DXOMARK и PhoneArena нормализуются отдельно и усредняются только внутри одинакового типа теста. Отсутствующие компоненты исключаются с пересчётом весов; ночной балл не выдумывается. Если доступен только общий балл лабораторного теста без разбивки, используется он отдельно. NanoReview — запасной источник без искусственного ограничения балла; оценка только по набору модулей ограничена 55/100."
+        Category.CAMERA -> "Критерии фото, видео, зума, ночной съёмки и универсальности настраиваются отдельно. DXOMARK и PhoneArena нормализуются отдельно и усредняются только внутри одинакового типа теста. Отсутствующие данные исключаются, веса оставшихся критериев автоматически нормализуются. Общие баллы NanoReview и лабораторий без разбивки остаются агрегированными оценками и не подменяют отдельные тесты. Оценка только по набору модулей ограничена 55/100."
         Category.BATTERY -> "Ёмкость аккумулятора: 6000 мАч и больше — 100 баллов."
         Category.CHARGING -> "Проводная зарядка (до 75, максимум 100 Вт) + беспроводная (до 25, максимум 50 Вт). Если мощность неизвестна, категория не учитывается."
         Category.MEMORY -> "Оперативная память (до 60, максимум 16 ГБ) + накопитель (до 40, шкала логарифмическая от 64 ГБ до 1 ТБ)."

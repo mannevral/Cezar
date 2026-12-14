@@ -28,6 +28,7 @@ import com.devicebase.data.source.withRetry
 import com.devicebase.data.repository.DeviceRepository
 import com.devicebase.data.repository.DeviceRepository.RatedDevice
 import com.devicebase.data.settings.AppSettings
+import com.devicebase.data.settings.CameraCriteriaSettings
 import com.devicebase.data.settings.SettingsRepository
 import com.devicebase.data.settings.ThemeMode
 import com.devicebase.domain.model.CatalogFilter
@@ -107,9 +108,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _socs = MutableStateFlow<List<Soc>>(emptyList())
     val socs: StateFlow<List<Soc>> = _socs
 
-    val scoring: StateFlow<Scoring> = _socs
-        .map { list -> Scoring(list.associateBy { it.name }) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, Scoring(emptyMap()))
+    val scoring: StateFlow<Scoring> = combine(_socs, settings) { list, appSettings ->
+        Scoring(list.associateBy { it.name }, appSettings.cameraCriteria)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, Scoring(emptyMap()))
 
     // Full snapshots are only collected by screens that truly need cross-device calculations.
     // Once a destination stops collecting, replay is cleared so a 100k-device snapshot is releasable.
@@ -745,4 +746,5 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncWorker.schedule(getApplication(), v)
     }
     fun setRemoteUrl(v: String) = viewModelScope.launch { settingsRepo.setRemoteUrl(v) }
+    fun setCameraCriteria(v: CameraCriteriaSettings) = viewModelScope.launch { settingsRepo.setCameraCriteria(v) }
 }
