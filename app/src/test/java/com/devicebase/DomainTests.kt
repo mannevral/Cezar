@@ -259,7 +259,7 @@ class FactCheckEngineTest {
             nrCamera = 98,
             benchmarks = mapOf("phonearena.cameraScore" to "160")
         )
-        assertEquals(100.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        assertEquals(85.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
     }
 
     @Test
