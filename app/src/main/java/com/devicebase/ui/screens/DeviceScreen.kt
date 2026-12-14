@@ -400,15 +400,14 @@ private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
                 }
                 Text("Разбор камеры", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
                 listOf(
-                    Triple("Фото", scoring.cameraCriteria.photo, camera.photo),
-                    Triple("Видео", scoring.cameraCriteria.video, camera.video),
-                    Triple("Зум", scoring.cameraCriteria.zoom, camera.zoom),
-                    Triple("Ночная съёмка", scoring.cameraCriteria.night, camera.night),
-                    Triple("Универсальность", scoring.cameraCriteria.versatility, camera.versatility)
-                ).forEach { (name, criterion, value) ->
+                    "Фото · 35%" to camera.photo,
+                    "Видео · 25%" to camera.video,
+                    "Зум · 15%" to camera.zoom,
+                    "Ночная съёмка · 15%" to camera.night,
+                    "Универсальность · 10%" to camera.versatility
+                ).forEach { (label, value) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        val suffix = if (criterion.enabled && criterion.weight > 0) " · вес ${criterion.weight}" else " · выключено"
-                        Text(name + suffix, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Text(value?.let { "${it.toInt()}/100" } ?: "нет данных", style = MaterialTheme.typography.bodySmall)
                     }
                 }
