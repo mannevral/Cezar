@@ -36,7 +36,7 @@ class DeviceRepository(
     private val json: Json
 ) {
     private val ratingBuildMutex = Mutex()
-    private val ratingAlgorithmVersion = 4
+    private val ratingAlgorithmVersion = 6
     // Do not retain a second 100k-entry cache of both JSON strings and decoded objects.
     // The StateFlow already owns the active domain snapshot; a duplicate cache only increases heap use.
     @OptIn(kotlinx.coroutines.FlowPreview::class)

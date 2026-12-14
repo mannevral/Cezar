@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,12 +48,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import com.devicebase.data.settings.ThemeMode
+import com.devicebase.data.settings.CameraCriterion
 import com.devicebase.presentation.MainViewModel
 import com.devicebase.ui.Accents
 import com.devicebase.ui.Brand
 import com.devicebase.ui.LocalPad
 import com.devicebase.ui.Routes
 import com.devicebase.ui.openTelegram
+import kotlin.math.roundToInt
 
 @Composable
 private fun Group(title: String) {
@@ -72,6 +75,36 @@ private fun SwitchItem(title: String, subtitle: String? = null, checked: Boolean
 }
 
 @Composable
+private fun CameraCriterionControl(
+    title: String,
+    criterion: CameraCriterion,
+    onChange: (CameraCriterion) -> Unit,
+    onCommit: (CameraCriterion) -> Unit
+) {
+    Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text("вес ${criterion.weight}", style = MaterialTheme.typography.labelMedium)
+            Switch(
+                checked = criterion.enabled,
+                onCheckedChange = {
+                    val updated = criterion.copy(enabled = it)
+                    onChange(updated)
+                    onCommit(updated)
+                }
+            )
+        }
+        Slider(
+            value = criterion.weight.toFloat(),
+            onValueChange = { onChange(criterion.copy(weight = it.roundToInt())) },
+            onValueChangeFinished = { onCommit(criterion) },
+            valueRange = 0f..100f,
+            enabled = criterion.enabled
+        )
+    }
+}
+
+@Composable
 fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val deviceCount by vm.catalogDeviceCount.collectAsStateWithLifecycle()
@@ -79,6 +112,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var showLicenses by remember { mutableStateOf(false) }
     var urlText by remember(s.remoteUrl) { mutableStateOf(s.remoteUrl) }
+    var cameraCriteria by remember(s.cameraCriteria) { mutableStateOf(s.cameraCriteria) }
 
     val importCatalog = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importCatalog(uri)
@@ -137,6 +171,39 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
 
             Group("Единицы измерения")
             SwitchItem("Имперские единицы", "Дюймы и унции вместо миллиметров и граммов", s.imperial) { vm.setImperial(it) }
+
+            Group("Критерии рейтинга камер")
+            Text(
+                "Учитываются только доступные независимые тесты. Если данных по критерию нет, его вес не влияет на итог. Изменения веса сохраняются после отпускания ползунка.",
+                Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            CameraCriterionControl(
+                "Фото", cameraCriteria.photo,
+                onChange = { cameraCriteria = cameraCriteria.copy(photo = it) },
+                onCommit = { vm.setCameraCriteria(cameraCriteria.copy(photo = it)) }
+            )
+            CameraCriterionControl(
+                "Видео", cameraCriteria.video,
+                onChange = { cameraCriteria = cameraCriteria.copy(video = it) },
+                onCommit = { vm.setCameraCriteria(cameraCriteria.copy(video = it)) }
+            )
+            CameraCriterionControl(
+                "Зум", cameraCriteria.zoom,
+                onChange = { cameraCriteria = cameraCriteria.copy(zoom = it) },
+                onCommit = { vm.setCameraCriteria(cameraCriteria.copy(zoom = it)) }
+            )
+            CameraCriterionControl(
+                "Ночная съёмка", cameraCriteria.night,
+                onChange = { cameraCriteria = cameraCriteria.copy(night = it) },
+                onCommit = { vm.setCameraCriteria(cameraCriteria.copy(night = it)) }
+            )
+            CameraCriterionControl(
+                "Универсальность модулей", cameraCriteria.versatility,
+                onChange = { cameraCriteria = cameraCriteria.copy(versatility = it) },
+                onCommit = { vm.setCameraCriteria(cameraCriteria.copy(versatility = it)) }
+            )
 
             Group("Данные каталога")
             ListItem(

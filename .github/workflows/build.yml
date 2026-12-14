@@ -3,7 +3,7 @@ name: Build stable release APK
 
 on:
   push:
-    branches: [ main, master, fix/stable-nanoreview-catalog-v2, perf/streaming-100k-catalog ]
+    branches: [ main, master, fix/stable-nanoreview-catalog-v2, perf/streaming-100k-catalog, fix/camera-ranking-determinism ]
     paths-ignore:
       - "app/src/main/assets/catalog.json"
   pull_request:

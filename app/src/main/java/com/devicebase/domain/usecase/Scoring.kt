@@ -53,7 +53,7 @@ enum class RatingKind(val label: String, val unit: String) {
  */
 class Scoring(
     private val socs: Map<String, Soc>,
-    private val cameraCriteria: CameraCriteriaSettings = CameraCriteriaSettings()
+    val cameraCriteria: CameraCriteriaSettings = CameraCriteriaSettings()
 ) {
 
     private companion object { const val MIN_OVERALL_CATEGORIES = 5 }
@@ -181,7 +181,7 @@ class Scoring(
 
     /**
      * Camera rating prioritizes controlled test results. Provider scales are normalized
-     * independently; NanoReview is a fallback, never averaged with unlike lab protocols.
+     * independently; aggregate NanoReview scores are not substituted for missing dimensions.
      * Missing test dimensions (notably a dedicated night score) are omitted and remaining
      * weights are renormalized. Hardware contributes only to versatility, not image quality.
      */
@@ -195,9 +195,13 @@ class Scoring(
         val evidence: String
     )
 
-    private fun normalizedBenchmark(d: Device, key: String, ceiling: Double): Double? =
-        d.benchmarks[key]?.toDoubleOrNull()?.takeIf { it > 0.0 }
+    private fun normalizedBenchmark(d: Device, key: String, ceiling: Double): Double? {
+        // Old cached PhoneArena rows were collected with fuzzy model matching. Ignore them
+        // unless the new exact-match parser stamped the precise device name alongside scores.
+        if (key.startsWith("phonearena.") && d.benchmarks["phonearena.model"] != d.fullName) return null
+        return d.benchmarks[key]?.toDoubleOrNull()?.takeIf { it > 0.0 }
             ?.let { (it / ceiling * 100.0).coerceIn(0.0, 100.0) }
+    }
 
     private fun averageKnown(values: List<Double?>): Double? {
         val known = values.filterNotNull()
@@ -232,7 +236,8 @@ class Scoring(
         val night = normalizedBenchmark(d, "dxomark.nightScore", 200.0)
         val versatility = cameraVersatility(d)
 
-        val hasComponentTests = listOf(photo, video, zoom, night).any { it != null }
+        val measuredDimensionCount = listOf(photo, video, zoom, night).count { it != null }
+        val hasComponentTests = measuredDimensionCount > 0
 
         // NanoReview and lab aggregate scores are intentionally not used here.
         // They are not independent measurements for the five configurable criteria.
@@ -248,22 +253,30 @@ class Scoring(
             score != null && criterion.enabled && criterion.weight > 0
         }
         val totalWeight = included.sumOf { it.second.weight }
-        val total = included.takeIf { totalWeight > 0 }
-            ?.sumOf { it.first!! * it.second.weight }?.div(totalWeight.toDouble())
+        // One isolated test dimension is not enough to claim an overall camera ranking.
+        // Keep its individual score visible in the breakdown, but do not rank the device.
+        val total = if (measuredDimensionCount >= 2 && totalWeight > 0) {
+            included.sumOf { it.first!! * it.second.weight } / totalWeight.toDouble()
+        } else null
 
         // Hardware coverage is not image quality. If it is the only evidence,
         // retain the conservative 55/100 ceiling and respect the versatility toggle.
         val hardwareOnly = !hasComponentTests
         val hardwareFallback = if (hardwareOnly && cameraCriteria.versatility.enabled &&
             cameraCriteria.versatility.weight > 0) versatility?.times(0.55) else null
-        val finalTotal = total ?: hardwareFallback
+        val finalTotal = when {
+            hardwareOnly -> hardwareFallback
+            measuredDimensionCount >= 2 -> total
+            else -> null
+        }
         val evidence = buildList {
             configured.forEach { (score, criterion, label) ->
                 if (score != null && criterion.enabled && criterion.weight > 0) add(label)
             }
-            if (included.isEmpty() && hardwareFallback != null) add("только набор модулей (оценка ограничена 55/100)")
+            if (hardwareOnly && hardwareFallback != null) add("только набор модулей (оценка ограничена 55/100)")
+            if (measuredDimensionCount == 1) add("недостаточно независимых тестов (только 1 из 4)")
             if (night == null) add("ночной тест не найден")
-            if (included.isEmpty() && hardwareFallback == null) add("нет включённых критериев с данными")
+            if (included.isEmpty() && hardwareFallback == null && measuredDimensionCount != 1) add("нет включённых критериев с данными")
         }.joinToString(", ")
         return CameraScoreBreakdown(finalTotal, photo, video, zoom, night, versatility, evidence)
     }

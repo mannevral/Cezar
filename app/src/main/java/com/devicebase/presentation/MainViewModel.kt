@@ -45,6 +45,7 @@ import com.devicebase.domain.usecase.FinderResult
 import com.devicebase.domain.usecase.SmartphoneFinder
 import com.devicebase.domain.usecase.Scoring
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -90,6 +91,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val db = AppDatabase.get(app)
     val repo = DeviceRepository(db.deviceDao(), db.userDao(), db.comparisonDao(), json)
     private val settingsRepo = SettingsRepository(app)
+    // Slider drags can emit many full settings snapshots. A single conflated writer
+    // guarantees the last selected values are persisted; concurrent launch-per-tick
+    // writes could otherwise finish out of order and make the UI appear to alternate.
+    private val cameraCriteriaUpdates = Channel<CameraCriteriaSettings>(Channel.CONFLATED)
+    private val cameraCriteriaWriter = viewModelScope.launch {
+        for (criteria in cameraCriteriaUpdates) settingsRepo.setCameraCriteria(criteria)
+    }
     private val remote = HttpCatalogSource(json)
     private val nanoReviewDetails = NanoReviewDeviceSource()
     private val gsmArenaDetails = GsmArenaDeviceSource()
@@ -746,5 +754,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         SyncWorker.schedule(getApplication(), v)
     }
     fun setRemoteUrl(v: String) = viewModelScope.launch { settingsRepo.setRemoteUrl(v) }
-    fun setCameraCriteria(v: CameraCriteriaSettings) = viewModelScope.launch { settingsRepo.setCameraCriteria(v) }
+    fun setCameraCriteria(v: CameraCriteriaSettings) {
+        cameraCriteriaUpdates.trySend(v)
+    }
 }
