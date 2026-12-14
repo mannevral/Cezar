@@ -115,10 +115,11 @@ class CatalogBuilderTests(unittest.TestCase):
             build_catalog.canonical_model_name("Samsung Galaxy S25 Ultra", "samsung"),
         )
 
-    def test_same_marketed_model_with_different_chipsets_is_merged(self):
+    def test_same_marketed_model_with_different_chipsets_and_resolution_is_merged(self):
         base = {"soc": "Exynos 2400", "displayInches": 6.2, "resolution": "2340x1080"}
-        other = {"soc": "Snapdragon 8 Gen 3", "displayInches": 6.2, "resolution": "2340x1080"}
+        other = {"soc": "Snapdragon 8 Gen 3", "displayInches": 6.2, "resolution": "2400x1080"}
         self.assertTrue(build_catalog.compatible_variants(base, other))
+        self.assertTrue(build_catalog.compatible_model_variants(base, other))
 
     def test_nested_techapi_variant_paths_are_recognized(self):
         path = "data/smartphone/samsung/2025/galaxy-a17-5g-8gb-ram-128gb/samsung-galaxy-a17-5g-8gb-ram-128gb-8gb-128gb-5g.json"
