@@ -204,8 +204,8 @@ class Scoring(private val socs: Map<String, Soc>) {
         if (d.cameras.isEmpty()) return null
         val text = d.cameras.joinToString(" ").lowercase()
         val ultraWide = listOf("ультрашир", "сверхшир", "ultra-wide", "ultrawide", "ultra wide").any { text.contains(it) }
-        val tele = listOf("телефото", "telephoto", "телеобъектив", "оптический зум").any(text::contains)
-        val periscope = listOf("перископ", "periscope").any(text::contains)
+        val periscope = listOf("перископ", "periscope").any { text.contains(it) }
+        val tele = periscope || listOf("телефото", "telephoto", "телеобъектив", "оптический зум").any { text.contains(it) }
         // This is a hardware-coverage score only, deliberately capped at 100.
         return (40.0 + (if (ultraWide) 20.0 else 0.0) +
             (if (tele) 25.0 else 0.0) + (if (periscope) 15.0 else 0.0)).coerceAtMost(100.0)
@@ -250,6 +250,16 @@ class Scoring(private val socs: Map<String, Soc>) {
         // If a lab has only a global result, use it as a broad test component without
         // pretending it is a separate photo or video result.
         val broadTest = averageKnown(listOf(dxoOverall, paOverall))
+        // A lab's global camera score is already an aggregate test result. When no
+        // category-specific lab measurements exist, use it directly rather than
+        // blending it with a hardware checklist or NanoReview's unrelated scale.
+        if (photo == null && video == null && zoom == null && night == null && broadTest != null) {
+            return CameraScoreBreakdown(
+                total = broadTest, photo = null, video = null, zoom = null, night = null,
+                versatility = versatility,
+                evidence = "Агрегированная оценка независимого теста; разбивки по фото/видео/зуму нет."
+            )
+        }
         val components = buildList {
             if (photo != null) add(photo to 35.0)
             if (video != null) add(video to 25.0)
@@ -282,7 +292,7 @@ class Scoring(private val socs: Map<String, Soc>) {
     fun methodology(c: Category): String = when (c) {
         Category.DISPLAY -> "Частота обновления (до 30 баллов, максимум при 144 Гц) + яркость (до 30, максимум 4500 нит) + плотность пикселей (до 25, максимум 500 ppi) + OLED-матрица (15)."
         Category.PERFORMANCE -> "По измерениям: AnTuTu (вес 50%, шкала до 5,2 млн) и Geekbench 6 — все ядра (25%, до 13 000) и одно ядро (25%, до 4 200). Результаты берутся у самого телефона, а если их нет — у его чипа (NanoReview). Если измерений нет совсем, берётся оценка производительности NanoReview, а затем редакторский индекс чипа."
-        Category.CAMERA -> "Приоритет независимым тестам: фото — 35%, видео — 25%, зум — 15%, ночная съёмка — 15%, универсальность набора модулей — 10%. DXOMARK и PhoneArena нормализуются отдельно и усредняются только внутри одинакового типа теста. Отсутствующие компоненты исключаются с пересчётом весов; ночной балл не выдумывается. NanoReview используется только как запасная агрегированная оценка с потолком 85/100 из-за отсутствия прозрачной разбивки на тесты; характеристики модулей без тестов ограничивают результат 55/100."
+        Category.CAMERA -> "Приоритет независимым тестам: фото — 35%, видео — 25%, зум — 15%, ночная съёмка — 15%, универсальность набора модулей — 10%. DXOMARK и PhoneArena нормализуются отдельно и усредняются только внутри одинакового типа теста. Отсутствующие компоненты исключаются с пересчётом весов; ночной балл не выдумывается. Если доступен только общий балл лабораторного теста без разбивки, используется он отдельно. NanoReview — запасной источник с потолком 85/100; оценка только по набору модулей ограничена 55/100."
         Category.BATTERY -> "Ёмкость аккумулятора: 6000 мАч и больше — 100 баллов."
         Category.CHARGING -> "Проводная зарядка (до 75, максимум 100 Вт) + беспроводная (до 25, максимум 50 Вт). Если мощность неизвестна, категория не учитывается."
         Category.MEMORY -> "Оперативная память (до 60, максимум 16 ГБ) + накопитель (до 40, шкала логарифмическая от 64 ГБ до 1 ТБ)."
