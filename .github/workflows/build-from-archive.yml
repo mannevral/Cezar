@@ -1,0 +1,73 @@
+name: Build Cezar Watch from archive
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [cezardevices-watch]
+    paths:
+      - "Cezar-watch-full.zip"
+      - ".github/workflows/build-from-archive.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cezar-watch-archive-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout archive branch
+        uses: actions/checkout@v4
+
+      - name: Verify and extract source archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f Cezar-watch-full.zip || {
+            echo "::error::Cezar-watch-full.zip is missing from the repository root."
+            exit 1
+          }
+          mkdir -p archive-source
+          unzip -q Cezar-watch-full.zip -d archive-source
+          test -f archive-source/settings.gradle.kts
+          test -f archive-source/app/build.gradle.kts
+          test -f archive-source/wear/build.gradle.kts
+          test -f archive-source/.github/workflows/build.yml
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Build only the archived project
+        working-directory: archive-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew clean testDebugUnitTest assembleRelease --stacktrace
+          else
+            echo "::error::The archive does not contain gradlew; refusing to build repository sources."
+            exit 1
+          fi
+
+      - name: Upload archived-project APKs and test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cezar-watch-archive-build
+          path: |
+            archive-source/app/build/outputs/apk/**/*.apk
+            archive-source/wear/build/outputs/apk/**/*.apk
+            archive-source/app/build/reports/tests/
+          if-no-files-found: warn
+          retention-days: 30
