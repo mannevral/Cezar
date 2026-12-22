@@ -38,6 +38,68 @@ jobs:
           test -f archive-source/wear/build.gradle.kts
           test -f archive-source/.github/workflows/build.yml
 
+      - name: Generate missing Android manifests and minimal resources
+        working-directory: archive-source
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # The supplied archive has Kotlin sources but omits the phone manifest
+          # and the shared values resources referenced by the Wear manifest.
+          mkdir -p app/src/main/res/values app/src/main
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <application
+                  android:allowBackup="true"
+                  android:label="@string/app_name"
+                  android:supportsRtl="true"
+                  android:theme="@style/Theme.DeviceBase">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <resources>
+              <string name="app_name">DeviceBase</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources>
+              <style name="Theme.DeviceBase" parent="android:style/Theme.Material.Light.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#6750A4</item>
+                  <item name="android:windowLightStatusBar">true</item>
+              </style>
+              <style name="Theme.DeviceBase.Watch" parent="android:style/Theme.Material.NoActionBar">
+                  <item name="android:fontFamily">sans</item>
+                  <item name="android:colorAccent">#6750A4</item>
+              </style>
+          </resources>
+          EOF
+
+          # Avoid references to launcher assets that are not present in the archive.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("wear/src/main/AndroidManifest.xml")
+          s = p.read_text()
+          s = re.sub(r'\\s+android:(?:roundIcon|icon)="[^"]*"', '', s)
+          p.write_text(s)
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
