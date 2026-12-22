@@ -6,7 +6,6 @@ on:
     branches: [cezardevices-watch]
     paths:
       - "Cezar-watch-full.zip"
-      - ".github/workflows/build-from-archive.yml"
 
 permissions:
   contents: read
