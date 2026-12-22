@@ -92,7 +92,7 @@ jobs:
           import re
           p = Path("wear/src/main/AndroidManifest.xml")
           s = p.read_text()
-          s = re.sub(r'\\s+android:(?:roundIcon|icon)="[^"]*"', '', s)
+          s = re.sub(r'\s+android:(?:roundIcon|icon)="[^"]*"', '', s)
           p.write_text(s)
           PY
 
