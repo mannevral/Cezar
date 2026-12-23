@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -127,7 +128,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
             FilterChip(selected = searchMode == "Смартфоны", onClick = { searchMode = "Смартфоны" }, label = { Text("Смартфоны") })
         }
         if (q.isEmpty()) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            AppLazyColumn(Modifier.fillMaxSize()) {
                 if (settings.searchHistory.isNotEmpty()) {
                     item {
                         Row(Modifier.fillMaxWidth().padding(start = pad, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -160,7 +161,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
         ) {
             EmptyState("Ничего не найдено", "Проверьте написание или попробуйте другое слово.", icon = Icons.Filled.Search)
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            AppLazyColumn(Modifier.fillMaxSize()) {
                 if (searchMode == "Смартфоны" && devResults.itemCount > 0) {
                     item { SectionTitle("Смартфоны · ${devResults.itemCount} загружено") }
                     items(
@@ -234,7 +235,7 @@ fun BrandsScreen(vm: MainViewModel, nav: NavHostController) {
         if (brands.isEmpty()) {
             EmptyState("Каталог пуст", "Пока нет устройств. Загрузите каталог в настройках.")
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            AppLazyColumn(Modifier.fillMaxSize()) {
                 items(brands, key = { it.brand }) { row ->
                     val brand = row.brand
                     ListItem(
@@ -278,7 +279,7 @@ fun BrandScreen(vm: MainViewModel, nav: NavHostController, brand: String) {
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar(brand, nav)
-        LazyColumn(Modifier.fillMaxSize()) {
+        AppLazyColumn(Modifier.fillMaxSize()) {
             item {
                 Card(
                     Modifier.fillMaxWidth().padding(pad),

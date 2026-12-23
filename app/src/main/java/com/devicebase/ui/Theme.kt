@@ -78,7 +78,8 @@ private fun accentScheme(accent: Color, dark: Boolean): ColorScheme =
 
 @Composable
 fun DeviceBaseTheme(settings: AppSettings, content: @Composable () -> Unit) {
-    val dark = when (settings.theme) {
+    // На часах всегда тёмная тема: AMOLED и читаемость.
+    val dark = LocalContext.current.isWatch() || when (settings.theme) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true

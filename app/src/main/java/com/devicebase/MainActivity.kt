@@ -1,5 +1,15 @@
 package com.devicebase
 
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import com.devicebase.ui.LocalCrownActive
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.FilledTonalButton
+import com.devicebase.ui.AppLazyColumn
+import com.devicebase.ui.edgeSwipeBack
+import com.devicebase.ui.rememberIsWatch
+import com.devicebase.ui.withWatchDensity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -77,6 +87,10 @@ import com.devicebase.ui.screens.SearchScreen
 import com.devicebase.ui.screens.SettingsScreen
 
 class MainActivity : ComponentActivity() {
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase.withWatchDensity())
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -143,6 +157,7 @@ private fun IntroOverlay() {
 @Composable
 private fun AppScaffold(vm: MainViewModel) {
     val nav = rememberNavController()
+    val activity = LocalContext.current as? ComponentActivity
     val snackbar = remember { SnackbarHostState() }
     val animations = LocalAnimations.current
     val backEntry by nav.currentBackStackEntryAsState()
@@ -153,10 +168,20 @@ private fun AppScaffold(vm: MainViewModel) {
         vm.messages.collect { snackbar.showSnackbar(it) }
     }
 
+    val watch = rememberIsWatch()
+    var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val back: () -> Unit = remember(nav) { { nav.popBackStack(); Unit } }
     Scaffold(
+        modifier = Modifier.edgeSwipeBack(watch) { if (menuOpen) menuOpen = false else if (nav.previousBackStackEntry != null) back() else activity?.finish() },
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
-            if (showBar) {
+            if (watch) {
+                if (!menuOpen) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    FilledTonalButton(onClick = { menuOpen = true }, modifier = Modifier.padding(bottom = 4.dp)) {
+                        Text("Меню", fontSize = 12.sp)
+                    }
+                }
+            } else if (showBar) {
                 NavigationBar {
                     topDestinations.forEach { dest ->
                         NavigationBarItem(
@@ -178,10 +203,11 @@ private fun AppScaffold(vm: MainViewModel) {
             }
         }
     ) { padding ->
+        Box(Modifier.padding(padding)) {
+        CompositionLocalProvider(LocalCrownActive provides !menuOpen) {
         NavHost(
             navController = nav,
             startDestination = Routes.HOME,
-            modifier = Modifier.padding(padding),
             enterTransition = { if (animations) fadeIn() else androidx.compose.animation.EnterTransition.None },
             exitTransition = { if (animations) fadeOut() else androidx.compose.animation.ExitTransition.None },
             popEnterTransition = { if (animations) fadeIn() else androidx.compose.animation.EnterTransition.None },
@@ -201,6 +227,37 @@ private fun AppScaffold(vm: MainViewModel) {
             composable("device/{id}") { e -> DeviceScreen(vm, nav, e.arguments?.getString("id").orEmpty()) }
             composable("brand/{name}") { e -> BrandScreen(vm, nav, e.arguments?.getString("name").orEmpty()) }
             composable("chip/{name}") { e -> ChipDetailScreen(vm, nav, e.arguments?.getString("name").orEmpty()) }
+        }
+        }
+        BackHandler(enabled = menuOpen) { menuOpen = false }
+        if (watch && menuOpen) WatchMenu { route ->
+            menuOpen = false
+            if (topDestinations.any { it.route == route }) nav.goTop(route)
+            else nav.navigate(route) { launchSingleTop = true }
+        }
+        }
+    }
+}
+
+/** Все разделы одним списком: на круглом экране нижняя панель не помещается. */
+@Composable
+private fun WatchMenu(onSelect: (String) -> Unit) {
+    val entries = topDestinations.map { it.route to it.label } + listOf(
+        Routes.SEARCH to "Поиск",
+        Routes.FINDER to "Подбор смартфона",
+        Routes.CHIPS to "Процессоры",
+        Routes.BRANDS to "Производители",
+        Routes.SETTINGS to "Настройки",
+        Routes.ABOUT to "О приложении"
+    )
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        AppLazyColumn(Modifier.fillMaxSize()) {
+            items(entries.size) { i ->
+                FilledTonalButton(
+                    onClick = { onSelect(entries[i].first) },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                ) { Text(entries[i].second) }
+            }
         }
     }
 }

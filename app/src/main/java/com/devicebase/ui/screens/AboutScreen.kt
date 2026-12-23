@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.appVerticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,7 @@ fun AboutScreen(nav: NavHostController) {
     Column(Modifier.fillMaxSize()) {
         BackTopBar("О приложении", nav)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(pad),
+            Modifier.fillMaxSize().appVerticalScroll().padding(pad),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Spacer(Modifier.height(12.dp))

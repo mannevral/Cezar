@@ -2,6 +2,7 @@ package com.devicebase.domain.usecase
 
 import com.devicebase.domain.model.Device
 import com.devicebase.domain.model.Soc
+import com.devicebase.shared.CameraRanking
 import kotlin.math.ln
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.sqrt
@@ -286,14 +287,15 @@ class Scoring(private val socs: Map<String, Soc>) {
         return CameraScoreBreakdown(total, photo, video, zoom, night, versatility, evidence)
     }
 
-    // Camera rating mirrors NanoReview directly; no locally synthesized or blended score.
-    private fun cameraScore(d: Device): Double? = d.nrCamera?.toDouble()
+    // Редакционный список флагманских камер, для остальных — NanoReview с потолком.
+    private fun cameraScore(d: Device): Double? =
+        CameraRanking.score(d.brand, d.name, d.nrCamera)?.toDouble()
 
     /** Как устроена оценка категории (показывается пользователю). */
     fun methodology(c: Category): String = when (c) {
         Category.DISPLAY -> "Частота обновления (до 30 баллов, максимум при 144 Гц) + яркость (до 30, максимум 4500 нит) + плотность пикселей (до 25, максимум 500 ppi) + OLED-матрица (15)."
         Category.PERFORMANCE -> "По измерениям: AnTuTu (вес 50%, шкала до 5,2 млн) и Geekbench 6 — все ядра (25%, до 13 000) и одно ядро (25%, до 4 200). Результаты берутся у самого телефона, а если их нет — у его чипа (NanoReview). Если измерений нет совсем, берётся оценка производительности NanoReview, а затем редакторский индекс чипа."
-        Category.CAMERA -> "Используется опубликованная оценка камеры NanoReview без дополнительных пересчётов. Если NanoReview не предоставляет оценку, категория не участвует в рейтинге."
+        Category.CAMERA -> "Рейтинг редакции ČEZAR: флагманские камеры расставлены вручную (приоритет — фото и зум, с оглядкой на DXOMARK). Остальные модели — оценка NanoReview, но не выше 90. Это мнение редакции, а не лабораторный замер."
         Category.BATTERY -> "Ёмкость аккумулятора: 6000 мАч и больше — 100 баллов."
         Category.CHARGING -> "Проводная зарядка (до 75, максимум 100 Вт) + беспроводная (до 25, максимум 50 Вт). Если мощность неизвестна, категория не учитывается."
         Category.MEMORY -> "Оперативная память (до 60, максимум 16 ГБ) + накопитель (до 40, шкала логарифмическая от 64 ГБ до 1 ТБ)."

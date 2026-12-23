@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.appVerticalScroll
+import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -98,7 +100,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
     val filtersActive = brands.isNotEmpty() || yearFrom != null || minPrice != null || maxPrice != null
 
     // Один прокручиваемый список: фильтры больше не вытесняют рейтинг с экрана.
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    AppLazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item {
             Text(
                 "Рейтинги", Modifier.padding(start = pad, top = 12.dp, bottom = 4.dp),
@@ -271,7 +273,7 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Подбор смартфона", nav)
         // Критерии и результаты на одном экране: двигаете ползунок — рекомендации ниже меняются сразу.
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+        Column(Modifier.weight(1f).appVerticalScroll()) {
             Column(Modifier.padding(horizontal = pad)) {
                     Text("Что для вас важно?", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
@@ -310,7 +312,7 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
                 }
         }
         androidx.compose.material3.HorizontalDivider()
-        LazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        AppLazyColumn(Modifier.weight(1f), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
             item {
                 Text(
                     "Рекомендации (${results.size})", Modifier.padding(horizontal = pad, vertical = 12.dp),

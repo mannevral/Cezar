@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -100,7 +101,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
             is LoadStatus.Loading -> SkeletonList()
             is LoadStatus.Error -> ErrorState(s.message, onRetry = { vm.loadInitial() })
             is LoadStatus.Ready -> {
-                LazyColumn(Modifier.fillMaxSize()) {
+                AppLazyColumn(Modifier.fillMaxSize()) {
                     item {
                         Card(
                             onClick = { nav.navigate(Routes.SEARCH) },

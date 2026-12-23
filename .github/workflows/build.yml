@@ -5,7 +5,7 @@ name: Build stable release APK
 
 on:
   push:
-    branches: [ main, master, fix/stable-nanoreview-catalog-v2, perf/streaming-100k-catalog, fix/camera-ranking-determinism ]
+    branches: [ main, master, fix/stable-nanoreview-catalog-v2, perf/streaming-100k-catalog, fix/camera-ranking-determinism, cezardevices-watch ]
     paths-ignore:
       - "app/src/main/assets/catalog.json"
   pull_request:
@@ -52,6 +52,14 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload Wear OS APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CezarDevices-wear
+          path: wear/build/outputs/apk/release/wear-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,3 +67,4 @@ jobs:
           name: CezarDevices-unit-test-report
           path: app/build/reports/tests/
           if-no-files-found: warn
+          retention-days: 30

@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.rememberIsWatch
+import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -170,7 +172,7 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
                 }
             }
         } else if (result == null) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            AppLazyColumn(Modifier.fillMaxSize()) {
                 item {
                     EmptyState(
                         title = if (selected.isEmpty()) "Сравнение пусто" else "Нужно минимум два устройства",
@@ -258,7 +260,7 @@ private fun AddSheet(vm: MainViewModel, selectedIds: List<String>, onToggle: (St
             placeholder = { Text("Найти модель") },
             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)
         )
-        LazyColumn(Modifier.weight(1f, fill = false).height(420.dp)) {
+        AppLazyColumn(Modifier.weight(1f, fill = false).height(if (rememberIsWatch()) 160.dp else 420.dp)) {
             if (list.itemCount == 0 && list.loadState.refresh is androidx.paging.LoadState.Loading) {
                 item { androidx.compose.material3.CircularProgressIndicator(Modifier.padding(16.dp)) }
             }
@@ -314,7 +316,7 @@ private fun TableTab(
 
     // Весь экран — один прокручиваемый список: фильтры уходят вверх, таблица всегда получает место.
     // Каждая характеристика — карточка, где устройства идут столбиком, поэтому горизонтальной прокрутки нет.
-    LazyColumn(
+    AppLazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)
     ) {
@@ -426,7 +428,7 @@ private fun TableTab(
 @Composable
 private fun SummaryTab(r: CompareResult) {
     val pad = LocalPad.current
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    AppLazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item {
             Card(
                 Modifier.fillMaxWidth().padding(pad),
@@ -539,7 +541,7 @@ private fun SizesTab(devices: List<Device>) {
     val maxT = devices.mapNotNull { it.thicknessMm }.maxOrNull() ?: 1.0
     val maxW = devices.maxOf { it.weightG }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    AppLazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item { SectionTitle("Толщина") }
         items(devices) { d ->
             Row(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -230,7 +230,7 @@ class FinderTest {
 
 class FactCheckEngineTest {
     @Test
-    fun cameraCategoryUsesOnlyThePublishedNanoReviewRating() {
+    fun unlistedCameraRatingIsCapped() {
         val device = testDevice("camera-test").copy(
             nrCamera = 98,
             cameras = listOf("Основная 200 МП", "Ультраширокая 12 МП", "Перископ 5x"),
@@ -241,8 +241,8 @@ class FactCheckEngineTest {
                 "phonearena.cameraScore" to "159"
             )
         )
-        assertEquals(98.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
-        assertEquals(98.0, testScoring.rating(device, RatingKind.CAMERA)!!, 0.01)
+        assertEquals(90.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        assertEquals(90.0, testScoring.rating(device, RatingKind.CAMERA)!!, 0.01)
     }
 
     @Test
