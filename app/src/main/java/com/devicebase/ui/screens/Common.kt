@@ -1,5 +1,8 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.rememberIsWatch
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.horizontalScroll
@@ -105,7 +108,17 @@ fun MultiChoiceRow(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackTopBar(title: String, nav: NavHostController, actions: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {}) {
-    TopAppBar(
+    if (rememberIsWatch()) {
+        // Круглый экран: заголовок по центру, кнопки под ним, чтобы не уезжали за край.
+        Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.padding(horizontal = 48.dp))
+            Row {
+                IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+                actions()
+            }
+        }
+    } else TopAppBar(
         title = { Text(title, maxLines = 1) },
         navigationIcon = {
             IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }

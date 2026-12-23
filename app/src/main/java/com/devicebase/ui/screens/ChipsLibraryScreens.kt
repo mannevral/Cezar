@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +75,7 @@ fun ChipsScreen(vm: MainViewModel, nav: NavHostController) {
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Процессоры", nav)
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        AppLazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
             item {
                 Column(Modifier.padding(horizontal = pad)) {
                     ChoiceRow("Производитель", listOf<Pair<String, String?>>("Все" to null) + vendors.map { it to it }, vendor) { vendor = it }
@@ -174,7 +175,7 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
         if (chip == null) {
             EmptyState("Процессор не найден", "В базе нет сведений об этом чипе.")
         } else {
-            LazyColumn(Modifier.fillMaxSize()) {
+            AppLazyColumn(Modifier.fillMaxSize()) {
                 item {
                     Card(
                         Modifier.fillMaxWidth().padding(pad),
@@ -243,7 +244,7 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = pad) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
         }
-        LazyColumn(Modifier.fillMaxSize()) {
+        AppLazyColumn(Modifier.fillMaxSize()) {
             if (tab == 4) {
                 if (saved.isEmpty()) {
                     item {

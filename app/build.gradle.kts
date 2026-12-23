@@ -19,6 +19,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    sourceSets["main"].java.srcDir("../shared/src/main/java")
+
     buildTypes {
         release {
             // Релизная сборка заметно быстрее отладочной: код оптимизирован, отладка выключена.

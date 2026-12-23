@@ -1,0 +1,6 @@
+<resources>
+    <!-- Свайп «Назад» обрабатывает само приложение, иначе часы закрывают его целиком. -->
+    <style name="Theme.DeviceBase.Watch" parent="Theme.DeviceBase">
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

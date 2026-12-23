@@ -1,5 +1,6 @@
 package com.devicebase.data.local
 
+import com.devicebase.shared.CameraRanking
 import android.content.Context
 import androidx.room.ColumnInfo
 import androidx.room.Dao
@@ -167,7 +168,10 @@ interface DeviceDao {
           CASE WHEN :sort = 'PERFORMANCE' THEN COALESCE(antutu, nrPerformance * 50000, 0) END DESC,
           CASE WHEN :sort = 'RATING' THEN COALESCE(nrScore, 0) END DESC,
           CASE WHEN :sort = 'BATTERY' THEN batteryMah END DESC,
-          CASE WHEN :sort = 'CAMERA' THEN COALESCE(nrCamera, mainCameraMp, 0) END DESC,
+          CASE WHEN :sort = 'CAMERA' THEN
+              CASE """ + CameraRanking.SQL_KEY + " " + CameraRanking.SQL_CASES + """
+              ELSE MIN(COALESCE(nrCamera, 0), 90) END
+          END DESC,
           CASE WHEN :sort = 'DIAGONAL' THEN displayInches END DESC,
           CASE WHEN :sort = 'MEMORY' THEN maxRam END DESC,
           CASE WHEN :sort = 'MEMORY' THEN maxStorage END DESC,

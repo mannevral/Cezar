@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "DeviceBase"
 include(":app")
+include(":wear")

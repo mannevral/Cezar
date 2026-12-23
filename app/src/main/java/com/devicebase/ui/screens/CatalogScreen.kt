@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.appVerticalScroll
+import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -141,7 +143,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
                         onAction = { vm.filter.value = CatalogFilter() }
                     )
                 } else {
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    AppLazyColumn(Modifier.fillMaxSize()) {
                         if (catalogItems.itemCount == 0 && catalogItems.loadState.refresh is androidx.paging.LoadState.Loading) {
                             item { androidx.compose.material3.CircularProgressIndicator(Modifier.padding(24.dp)) }
                         }
@@ -198,7 +200,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
 
 @Composable
 fun FilterSheet(filter: CatalogFilter, brands: List<String>, years: List<Int>, count: Int, onChange: (CatalogFilter) -> Unit, onClose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    Column(Modifier.fillMaxWidth().appVerticalScroll().padding(horizontal = 20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Фильтры", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = { onChange(CatalogFilter(query = filter.query)) }) { Text("Сбросить") }

@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.appVerticalScroll
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -92,7 +93,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
 
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Настройки", nav)
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(Modifier.fillMaxSize().appVerticalScroll()) {
             Group("Внешний вид")
             Column(Modifier.padding(horizontal = pad)) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

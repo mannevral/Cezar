@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.AppLazyColumn
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
@@ -156,7 +157,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                     Text("Собираем характеристики из нескольких источников. Это может занять время.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
-        } else LazyColumn(Modifier.fillMaxSize()) {
+        } else AppLazyColumn(Modifier.fillMaxSize()) {
             item {
                 Card(
                     Modifier.fillMaxWidth().padding(pad),
