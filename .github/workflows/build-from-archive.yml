@@ -1,146 +1,70 @@
-name: Build Cezar Watch from archive
+name: Build stable release APK
+# Run unit tests before packaging every release candidate.
+# Camera-ranking regression coverage is included on this branch.
+# Slider release-state and exact-source checks are part of the final candidate.
 
 on:
-  workflow_dispatch:
   push:
-    branches: [cezardevices-watch]
-    paths:
-      - "Cezar-watch-full.zip"
-      - ".github/workflows/build-from-archive.yml"
-
-permissions:
-  contents: read
+    branches: [ main, master, fix/stable-nanoreview-catalog-v2, perf/streaming-100k-catalog, fix/camera-ranking-determinism ]
+    paths-ignore:
+      - "app/src/main/assets/catalog.json"
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
 
 concurrency:
-  group: cezar-watch-archive-build
+  group: release-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 45
     steps:
-      - name: Checkout archive branch
+      - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Verify and extract source archive
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f Cezar-watch-full.zip || {
-            echo "::error::Cezar-watch-full.zip is missing from the repository root."
-            exit 1
-          }
-          mkdir -p archive-source
-          unzip -q Cezar-watch-full.zip -d archive-source
-          test -f archive-source/settings.gradle.kts
-          test -f archive-source/app/build.gradle.kts
-          test -f archive-source/wear/build.gradle.kts
-          test -f archive-source/.github/workflows/build.yml
-
-      - name: Generate missing Android manifests and minimal resources
-        working-directory: archive-source
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          # The supplied archive has Kotlin sources but omits the phone manifest
-          # and the shared values resources referenced by the Wear manifest.
-          mkdir -p app/src/main/res/values app/src/main
-          cat > app/src/main/AndroidManifest.xml <<'EOF'
-          <?xml version="1.0" encoding="utf-8"?>
-          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <uses-permission android:name="android.permission.INTERNET" />
-              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-              <application
-                  android:allowBackup="true"
-                  android:label="@string/app_name"
-                  android:supportsRtl="true"
-                  android:theme="@style/Theme.DeviceBase">
-                  <activity
-                      android:name=".MainActivity"
-                      android:exported="true"
-                      android:windowSoftInputMode="adjustResize">
-                      <intent-filter>
-                          <action android:name="android.intent.action.MAIN" />
-                          <category android:name="android.intent.category.LAUNCHER" />
-                      </intent-filter>
-                  </activity>
-              </application>
-          </manifest>
-          EOF
-
-          cat > app/src/main/res/values/strings.xml <<'EOF'
-          <resources>
-              <string name="app_name">DeviceBase</string>
-          </resources>
-          EOF
-
-          cat > app/src/main/res/values/styles.xml <<'EOF'
-          <resources>
-              <style name="Theme.DeviceBase" parent="android:style/Theme.Material.Light.NoActionBar">
-                  <item name="android:fontFamily">sans</item>
-                  <item name="android:colorAccent">#6750A4</item>
-                  <item name="android:windowLightStatusBar">true</item>
-              </style>
-          </resources>
-          EOF
-
-          # Avoid references to launcher assets that are not present in the archive.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-          p = Path("wear/src/main/AndroidManifest.xml")
-          s = p.read_text()
-          s = re.sub(r'\s+android:(?:roundIcon|icon)="[^"]*"', '', s)
-          p.write_text(s)
-          PY
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: 17
 
-      - name: Install Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests and build optimized release
+        run: ./gradlew clean testDebugUnitTest assembleRelease --stacktrace
+
+      - name: Give APK a proper release filename
+        run: |
+          test -f app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/CezarDevices-1.4.0-release.apk
+
+      - name: Upload installable release APK
+        uses: actions/upload-artifact@v4
         with:
-          gradle-version: "8.11.1"
+          name: CezarDevices-1.4.0-release
+          path: app/build/outputs/apk/release/CezarDevices-1.4.0-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Add missing Gradle configuration and plugin versions
-        working-directory: archive-source
-        shell: bash
-        run: |
-          # AndroidX is required by the Compose and AndroidX dependencies in the archive.
-          cat > gradle.properties <<'EOF'
-          android.useAndroidX=true
-          EOF
+      - name: Upload Wear OS APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CezarDevices-wear
+          path: wear/build/outputs/apk/release/wear-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
-          cat > build.gradle.kts <<'EOF'
-          plugins {
-              id("com.android.application") version "8.7.3" apply false
-              id("org.jetbrains.kotlin.android") version "2.0.21" apply false
-              id("org.jetbrains.kotlin.plugin.compose") version "2.0.21" apply false
-              id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21" apply false
-              id("com.google.devtools.ksp") version "2.0.21-1.0.28" apply false
-          }
-          EOF
-
-      - name: Build phone and Wear OS APKs from extracted archive
-        working-directory: archive-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle clean :app:testDebugUnitTest :app:assembleRelease :wear:assembleRelease --stacktrace
-
-      - name: Upload APKs and test reports
+      - name: Upload test report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Cezar-watch-archive-build
-          path: |
-            archive-source/app/build/outputs/apk/**/*.apk
-            archive-source/wear/build/outputs/apk/**/*.apk
-            archive-source/app/build/reports/tests/
+          name: CezarDevices-unit-test-report
+          path: app/build/reports/tests/
           if-no-files-found: warn
-          retention-days: 30
+
