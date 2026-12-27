@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.LocalInk
+import com.devicebase.ui.ink.inkHeader
 import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -237,9 +239,10 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
     val savedDevices by savedDeviceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().inkHeader(underStatusBar = true).padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Моё", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
+            if (!LocalInk.current) IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
+            else Spacer(Modifier.height(48.dp))
         }
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = pad) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }

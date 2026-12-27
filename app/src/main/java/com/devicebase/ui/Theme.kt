@@ -1,6 +1,15 @@
 package com.devicebase.ui
 
+import android.app.Activity
 import android.os.Build
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Shapes
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.devicebase.data.settings.UiStyle
+import com.devicebase.ui.ink.InkColors
+import com.devicebase.ui.ink.LocalInk
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -76,24 +85,73 @@ private fun accentScheme(accent: Color, dark: Boolean): ColorScheme =
         )
     }
 
+private val inkScheme = darkColorScheme(
+    primary = InkColors.Accent,
+    onPrimary = InkColors.Oil,
+    primaryContainer = Color(0xFF4A4160),
+    onPrimaryContainer = InkColors.Text,
+    secondary = InkColors.AccentSoft,
+    onSecondary = InkColors.Oil,
+    secondaryContainer = Color(0xFF37313F),
+    onSecondaryContainer = InkColors.Text,
+    tertiary = InkColors.Teal,
+    background = InkColors.Background,
+    onBackground = InkColors.Text,
+    surface = InkColors.Background,
+    onSurface = InkColors.Text,
+    surfaceVariant = Color(0xFF34313C),
+    onSurfaceVariant = Color(0xFFADA8B9),
+    surfaceContainerLowest = InkColors.Oil,
+    surfaceContainerLow = Color(0xFF18171C),
+    surfaceContainer = Color(0xFF17161B),
+    surfaceContainerHigh = Color(0xFF17161B),
+    surfaceContainerHighest = Color(0xFF17161B),
+    outline = Color(0xFF6B6578),
+    outlineVariant = Color(0xFF3B3744)
+)
+
+/** Крупные «текучие» скругления нефтяного стиля. */
+private val inkShapes = Shapes(
+    extraSmall = RoundedCornerShape(12.dp),
+    small = RoundedCornerShape(18.dp),
+    medium = RoundedCornerShape(24.dp),
+    large = RoundedCornerShape(30.dp),
+    extraLarge = RoundedCornerShape(36.dp)
+)
+
 @Composable
 fun DeviceBaseTheme(settings: AppSettings, content: @Composable () -> Unit) {
     // На часах всегда тёмная тема: AMOLED и читаемость.
-    val dark = LocalContext.current.isWatch() || when (settings.theme) {
+    // На часах нефтяной стиль не включается: там важнее скорость и батарея.
+    val ink = settings.uiStyle == UiStyle.INK && !LocalContext.current.isWatch()
+    val dark = ink || LocalContext.current.isWatch() || when (settings.theme) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
-    val scheme = if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    val view = LocalView.current
+    // Значки строки состояния должны оставаться видимыми на тёмной нефти.
+    SideEffect {
+        (context as? Activity)?.window?.let { window ->
+            val bars = WindowCompat.getInsetsController(window, view)
+            bars.isAppearanceLightStatusBars = !dark
+            bars.isAppearanceLightNavigationBars = !dark
+        }
+    }
+    val scheme = if (ink) {
+        inkScheme
+    } else if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
         accentScheme(Accents[settings.accentIndex.coerceIn(0, Accents.lastIndex)].second, dark)
     }
     CompositionLocalProvider(
         LocalPad provides (if (settings.lightMode) 10.dp else if (settings.compact) 12.dp else 16.dp),
-        LocalAnimations provides (settings.animations && !settings.lightMode)
+        // На часах анимации переходов выключены ради плавности и батареи.
+        LocalAnimations provides (settings.animations && !settings.lightMode && !context.isWatch()),
+        LocalInk provides ink
     ) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, shapes = if (ink) inkShapes else MaterialTheme.shapes, content = content)
     }
 }

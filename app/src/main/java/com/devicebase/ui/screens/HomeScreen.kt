@@ -1,5 +1,8 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.LocalInk
+import com.devicebase.ui.ink.inkHeader
+import com.devicebase.ui.rememberIsWatch
 import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +74,8 @@ private val curated = listOf(
 fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
     val status by vm.status.collectAsStateWithLifecycle()
     val scoring by vm.scoring.collectAsStateWithLifecycle()
-    val best by vm.homeBest.collectAsStateWithLifecycle()
+    val watch = rememberIsWatch()
+    val best = if (watch) emptyList() else vm.homeBest.collectAsStateWithLifecycle().value
     val newest by vm.homeNewest.collectAsStateWithLifecycle()
     val brands by vm.homeBrands.collectAsStateWithLifecycle()
     val recent by vm.homeRecent.collectAsStateWithLifecycle()
@@ -81,7 +85,7 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
 
     Column(Modifier.fillMaxSize()) {
         Row(
-            Modifier.fillMaxWidth().statusBarsPadding().padding(start = pad, end = 4.dp, top = 8.dp),
+            Modifier.fillMaxWidth().inkHeader(underStatusBar = false).statusBarsPadding().padding(start = pad, end = 4.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             BrandMark(size = 40.dp, textSize = 22.sp)
@@ -94,7 +98,8 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                     modifier = Modifier.clickable { openTelegram(context) }
                 )
             }
-            IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
+            // В ink machine настройки открываются из капли-меню.
+            if (!LocalInk.current) IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
         }
 
         when (val s = status) {
@@ -152,8 +157,10 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
                         item { SectionTitle("Недавно просмотренные") }
                         item { TileRow(recent, nav) { it.year.takeIf { year -> year > 0 }?.toString() ?: "Год неизвестен" } }
                     }
-                    item { SectionTitle("Лучшие по общему баллу", action = "Все") { openRating(vm, nav, RatingKind.OVERALL, 0) } }
-                    item { TileRow(best, nav) { "${scoring.overall(it).toInt()} из 100" } }
+                    if (!watch) {
+                        item { SectionTitle("Лучшие по общему баллу", action = "Все") { openRating(vm, nav, RatingKind.OVERALL, 0) } }
+                        item { TileRow(best, nav) { "${scoring.overall(it).toInt()} из 100" } }
+                    }
 
                     item { SectionTitle("Новинки рынка", action = "Каталог") { nav.openTop(Routes.CATALOG) } }
                     item { TileRow(newest, nav) { "${it.year.takeIf { year -> year > 0 }?.toString() ?: "Год неизвестен"} · ${it.launchPriceUsd?.let { p -> "\$$p" } ?: "—"}" } }

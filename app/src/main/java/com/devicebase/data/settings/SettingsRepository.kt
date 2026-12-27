@@ -17,7 +17,11 @@ enum class ThemeMode(val label: String) { SYSTEM("Системная"), LIGHT("�
 const val DEFAULT_CATALOG_URL = "https://raw.githubusercontent.com/mannevral/Cezar/main/app/src/main/assets/catalog.json"
 private const val LEGACY_DEFAULT_CATALOG_URL = "https://github.com/mannevral/Cezar/blob/main/app/src/main/assets/catalog.json"
 
+/** Оформление: обычный Material 3 или нефтяной «ink machine». */
+enum class UiStyle(val label: String) { MATERIAL("material"), INK("ink machine") }
+
 data class AppSettings(
+    val uiStyle: UiStyle = UiStyle.MATERIAL,
     val theme: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
     val accentIndex: Int = 0,
@@ -37,6 +41,7 @@ private val Context.dataStore by preferencesDataStore(name = "devicebase_setting
 class SettingsRepository(private val context: Context) {
 
     private object K {
+        val uiStyle = stringPreferencesKey("ui_style")
         val theme = stringPreferencesKey("theme")
         val dynamic = booleanPreferencesKey("dynamic")
         val accent = intPreferencesKey("accent")
@@ -55,6 +60,7 @@ class SettingsRepository(private val context: Context) {
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
         AppSettings(
+            uiStyle = runCatching { UiStyle.valueOf(p[K.uiStyle] ?: "MATERIAL") }.getOrDefault(UiStyle.MATERIAL),
             theme = runCatching { ThemeMode.valueOf(p[K.theme] ?: "SYSTEM") }.getOrDefault(ThemeMode.SYSTEM),
             dynamicColor = p[K.dynamic] ?: true,
             accentIndex = p[K.accent] ?: 0,
@@ -81,6 +87,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setCatalogIndexVersion(v: Int) = edit { it[K.catalogIndexVersion] = v }
     suspend fun setLastSync(v: Long) = edit { it[K.lastSync] = v }
     suspend fun setSeedVersion(v: Int) = edit { it[K.seedVersion] = v }
+    suspend fun setUiStyle(v: UiStyle) = edit { it[K.uiStyle] = v.name }
     suspend fun setTheme(v: ThemeMode) = edit { it[K.theme] = v.name }
     suspend fun setDynamicColor(v: Boolean) = edit { it[K.dynamic] = v }
     suspend fun setAccent(v: Int) = edit { it[K.accent] = v }

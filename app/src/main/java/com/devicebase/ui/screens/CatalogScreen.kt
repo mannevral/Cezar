@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.appVerticalScroll
 import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.layout.Arrangement
@@ -79,6 +80,7 @@ fun CatalogScreen(vm: MainViewModel, nav: NavHostController) {
     val years = remember(maxYear) { (2005..maxYear).toList() }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (LocalInk.current) InkTitle("Каталог")
         OutlinedTextField(
             value = filter.query,
             onValueChange = { vm.filter.value = filter.copy(query = it) },

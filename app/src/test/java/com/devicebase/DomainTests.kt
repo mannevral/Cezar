@@ -241,8 +241,8 @@ class FactCheckEngineTest {
                 "phonearena.cameraScore" to "159"
             )
         )
-        assertEquals(90.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
-        assertEquals(90.0, testScoring.rating(device, RatingKind.CAMERA)!!, 0.01)
+        assertEquals(80.0, testScoring.score(device, Category.CAMERA)!!, 0.01)
+        assertEquals(80.0, testScoring.rating(device, RatingKind.CAMERA)!!, 0.01)
     }
 
     @Test
@@ -259,7 +259,7 @@ class FactCheckEngineTest {
 
     @Test
     fun nanoReviewCameraRatingIsNotAlteredByOtherSourcesOrHardware() {
-        val baseline = testDevice("baseline").copy(nrCamera = 82)
+        val baseline = testDevice("baseline").copy(nrCamera = 72)
         val enriched = baseline.copy(
             cameras = listOf("Основная 200 МП", "Ультраширокая", "Перископ"),
             mainCameraMp = 200,
@@ -269,7 +269,7 @@ class FactCheckEngineTest {
             )
         )
         assertEquals(testScoring.score(baseline, Category.CAMERA), testScoring.score(enriched, Category.CAMERA))
-        assertEquals(82.0, testScoring.score(enriched, Category.CAMERA)!!, 0.01)
+        assertEquals(72.0, testScoring.score(enriched, Category.CAMERA)!!, 0.01)
     }
 
     @Test

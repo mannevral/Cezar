@@ -1,5 +1,10 @@
 package com.devicebase.ui.screens
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import com.devicebase.ui.ink.LocalInk
+import com.devicebase.ui.ink.inkHeader
 import com.devicebase.ui.rememberIsWatch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.style.TextOverflow
@@ -118,13 +123,28 @@ fun BackTopBar(title: String, nav: NavHostController, actions: @Composable andro
                 actions()
             }
         }
-    } else TopAppBar(
-        title = { Text(title, maxLines = 1) },
-        navigationIcon = {
-            IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
-        },
-        actions = actions
-    )
+    } else Box(Modifier.inkHeader(underStatusBar = false)) {
+        TopAppBar(
+            title = { Text(title, maxLines = 1) },
+            navigationIcon = {
+                IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
+            },
+            actions = actions,
+            colors = if (LocalInk.current) TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
+            else TopAppBarDefaults.topAppBarColors()
+        )
+    }
+}
+
+/** Заголовок раздела в нефтяной шапке (под строкой состояния). */
+@Composable
+fun InkTitle(title: String) {
+    Box(Modifier.fillMaxWidth().inkHeader(underStatusBar = true)) {
+        Text(
+            title, Modifier.padding(horizontal = LocalPad.current, vertical = 10.dp),
+            style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+        )
+    }
 }
 
 @Composable

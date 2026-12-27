@@ -1,6 +1,13 @@
 package com.devicebase
 
 import android.content.Context
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.ScaffoldDefaults
+import com.devicebase.ui.ink.InkMenu
+import com.devicebase.ui.ink.InkMenuItem
+import com.devicebase.ui.ink.LocalInk
 import androidx.compose.runtime.CompositionLocalProvider
 import com.devicebase.ui.LocalCrownActive
 import androidx.activity.compose.BackHandler
@@ -116,6 +123,15 @@ private val topDestinations = listOf(
     TopDest(Routes.LIBRARY, "Моё", Icons.Filled.Bookmark)
 )
 
+private val inkMenuItems = listOf(
+    InkMenuItem(Routes.HOME, "Главная", Icons.Filled.Home),
+    InkMenuItem(Routes.CATALOG, "Каталог", Icons.Filled.Apps),
+    InkMenuItem(Routes.COMPARE, "Сравнение", Icons.Filled.Compare),
+    InkMenuItem(Routes.RATINGS, "Рейтинг", Icons.Filled.Leaderboard),
+    InkMenuItem(Routes.LIBRARY, "Моё", Icons.Filled.Bookmark),
+    InkMenuItem(Routes.SETTINGS, "Настройки", Icons.Filled.Settings)
+)
+
 private fun NavHostController.goTop(route: String) {
     navigate(route) {
         popUpTo(graph.findStartDestination().id) { saveState = true }
@@ -126,7 +142,9 @@ private fun NavHostController.goTop(route: String) {
 
 @Composable
 fun AppRoot(vm: MainViewModel) {
-    var showIntro by rememberSaveable { mutableStateOf(true) }
+    // На часах без заставки: запуск быстрее.
+    val noIntro = rememberIsWatch()
+    var showIntro by rememberSaveable { mutableStateOf(!noIntro) }
     LaunchedEffect(Unit) {
         delay(1100)
         showIntro = false
@@ -170,10 +188,13 @@ private fun AppScaffold(vm: MainViewModel) {
 
     val watch = rememberIsWatch()
     var menuOpen by rememberSaveable { mutableStateOf(false) }
+    val ink = LocalInk.current
     val back: () -> Unit = remember(nav) { { nav.popBackStack(); Unit } }
     Scaffold(
         modifier = Modifier.edgeSwipeBack(watch) { if (menuOpen) menuOpen = false else if (nav.previousBackStackEntry != null) back() else activity?.finish() },
         snackbarHost = { SnackbarHost(snackbar) },
+        // Нефтяная шапка сама доходит до верха экрана, поэтому верхний отступ здесь не нужен.
+        contentWindowInsets = if (ink) WindowInsets.navigationBars else ScaffoldDefaults.contentWindowInsets,
         bottomBar = {
             if (watch) {
                 if (!menuOpen) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -181,7 +202,7 @@ private fun AppScaffold(vm: MainViewModel) {
                         Text("Меню", fontSize = 12.sp)
                     }
                 }
-            } else if (showBar) {
+            } else if (showBar && !ink) {
                 NavigationBar {
                     topDestinations.forEach { dest ->
                         NavigationBarItem(
@@ -230,6 +251,14 @@ private fun AppScaffold(vm: MainViewModel) {
         }
         }
         BackHandler(enabled = menuOpen) { menuOpen = false }
+        if (ink && (showBar || currentRoute == Routes.SETTINGS)) {
+            InkMenu(inkMenuItems, currentRoute) { route ->
+                // Настройки не должны сохраняться в стеке раздела, иначе они «прилипают» к нему.
+                if (currentRoute == Routes.SETTINGS && route != Routes.SETTINGS) nav.popBackStack()
+                if (route == Routes.SETTINGS) nav.navigate(route) { launchSingleTop = true }
+                else nav.goTop(route)
+            }
+        }
         if (watch && menuOpen) WatchMenu { route ->
             menuOpen = false
             if (topDestinations.any { it.route == route }) nav.goTop(route)

@@ -1,5 +1,11 @@
 package com.devicebase.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material3.IconButton
+import com.devicebase.data.settings.UiStyle
+import com.devicebase.ui.rememberIsWatch
 import com.devicebase.ui.appVerticalScroll
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -55,6 +61,8 @@ import com.devicebase.ui.LocalPad
 import com.devicebase.ui.Routes
 import com.devicebase.ui.openTelegram
 
+private const val MARGYT_URL = "https://git.narez.xyz/narezany/MargyT"
+
 @Composable
 private fun Group(title: String) {
     Text(
@@ -94,6 +102,37 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
     Column(Modifier.fillMaxSize()) {
         BackTopBar("Настройки", nav)
         Column(Modifier.fillMaxSize().appVerticalScroll()) {
+            val watch = rememberIsWatch()
+            val ink = s.uiStyle == UiStyle.INK && !watch
+            if (!watch) {
+                Group("Интерфейс")
+                Column(Modifier.padding(horizontal = pad)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        UiStyle.values().forEachIndexed { i, style ->
+                            SegmentedButton(
+                                selected = s.uiStyle == style,
+                                onClick = { vm.setUiStyle(style) },
+                                shape = SegmentedButtonDefaults.itemShape(i, UiStyle.values().size),
+                                label = { Text(style.label) }
+                            )
+                        }
+                    }
+                }
+                ListItem(
+                    headlineContent = {
+                        Text(
+                            "Дизайн «ink machine» придуман и разработан Нарезанным в тик-ток моде «margyT».",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    },
+                    trailingContent = {
+                        IconButton(onClick = {
+                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MARGYT_URL))) }
+                        }) { Icon(Icons.Filled.Code, "Исходники MargyT") }
+                    }
+                )
+            }
+            if (!ink) {
             Group("Внешний вид")
             Column(Modifier.padding(horizontal = pad)) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -132,6 +171,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                     }
                 }
             )
+            }
             SwitchItem("Компактный интерфейс", "Меньше отступов", s.compact) { vm.setCompact(it) }
             SwitchItem("Анимации интерфейса", "Переходы и раскрытие блоков", s.animations) { vm.setAnimations(it) }
             SwitchItem("Лёгкий режим", "Отключает переходы и уменьшает отступы интерфейса на слабых устройствах", s.lightMode) { vm.setLightMode(it) }
@@ -168,7 +208,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                     }) { Text("Обновить сейчас") }
                 }
             }
-            SwitchItem("Автоматическая синхронизация", "При запуске и раз в 12 часов в фоне, если задан адрес каталога", s.autoSync) { vm.setAutoSync(it) }
+            if (!watch) SwitchItem("Автоматическая синхронизация", "При запуске и раз в 12 часов в фоне, если задан адрес каталога", s.autoSync) { vm.setAutoSync(it) }
             ListItem(
                 headlineContent = { Text("Импорт каталога из JSON") },
                 supportingContent = { Text("Формат такой же, как у файла assets/catalog.json") },

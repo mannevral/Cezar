@@ -1,5 +1,6 @@
 package com.devicebase.presentation
 
+import com.devicebase.ui.isWatch
 import android.app.Application
 import android.net.Uri
 import android.util.Log
@@ -81,6 +82,9 @@ data class UserBackup(
 const val MAX_COMPARE = 5
 private const val TAG = "CezarDevices"
 private const val SOC_CACHE = "socs_remote.json"
+
+/** Самый старый год моделей в базе на часах. */
+private const val WATCH_MIN_YEAR = 2021
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class MainViewModel(app: Application) : AndroidViewModel(app) {
@@ -200,6 +204,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             .flatMapLatest { (f, s) -> repo.pagedDevices(f, s) }
 
 
+    private val watch = getApplication<Application>().isWatch()
+    private val indexVersion get() = if (watch) 3 else 2
+
     init {
         loadInitial()
     }
@@ -219,13 +226,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             json = json,
                             onMeta = { meta ->
                                 seedVersion = meta.version
-                                shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version || settingsRepo.catalogIndexVersion() < 2
+                                shouldSeed = repo.deviceCount() == 0 || settingsRepo.seedVersion() < meta.version || settingsRepo.catalogIndexVersion() < indexVersion
                             },
                             shouldReadDevices = { shouldSeed },
                             onDevices = { batch ->
                                 if (shouldSeed) {
-                                    seededDeviceIds.addAll(batch.map { it.id })
-                                    repo.upsertDevices(batch)
+                                    // На часах — только свежие модели: база в 2,5 раза меньше, первый запуск и поиск быстрее.
+                                    val wanted = if (watch) batch.filter { it.year >= WATCH_MIN_YEAR } else batch
+                                    seededDeviceIds.addAll(wanted.map { it.id })
+                                    if (wanted.isNotEmpty()) repo.upsertDevices(wanted)
                                 }
                             },
                             onSocs = { batch -> _socs.value = mergeSocs(_socs.value, batch) }
@@ -236,14 +245,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (shouldSeed) {
                     repo.pruneStaleCatalogDevices(seededDeviceIds)
                     settingsRepo.setSeedVersion(seedVersion)
-                    settingsRepo.setCatalogIndexVersion(2)
+                    settingsRepo.setCatalogIndexVersion(indexVersion)
                 }
                 withContext(Dispatchers.IO) { repo.pruneUnsupportedDevices() }
                 refreshCatalogMetadata()
                 _status.value = LoadStatus.Ready
                 val auto = settingsRepo.settings.first().autoSync
-                SyncWorker.schedule(getApplication(), auto)
-                if (auto) sync(silent = true)
+                // Часы не качают каталог сами: это 12 МБ трафика и заряд. Обновление — кнопкой в настройках.
+                SyncWorker.schedule(getApplication(), auto && !watch)
+                if (auto && !watch) sync(silent = true)
             } catch (e: Exception) {
                 _status.value = LoadStatus.Error(e.message ?: "Не удалось загрузить каталог")
             }
@@ -733,6 +743,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------- Настройки ----------
 
+    fun setUiStyle(v: com.devicebase.data.settings.UiStyle) = viewModelScope.launch { settingsRepo.setUiStyle(v) }
     fun setTheme(v: ThemeMode) = viewModelScope.launch { settingsRepo.setTheme(v) }
     fun setDynamicColor(v: Boolean) = viewModelScope.launch { settingsRepo.setDynamicColor(v) }
     fun setAccent(v: Int) = viewModelScope.launch { settingsRepo.setAccent(v) }
@@ -742,7 +753,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setImperial(v: Boolean) = viewModelScope.launch { settingsRepo.setImperial(v) }
     fun setAutoSync(v: Boolean) = viewModelScope.launch {
         settingsRepo.setAutoSync(v)
-        SyncWorker.schedule(getApplication(), v)
+        SyncWorker.schedule(getApplication(), v && !watch)
     }
     fun setRemoteUrl(v: String) = viewModelScope.launch { settingsRepo.setRemoteUrl(v) }
 }

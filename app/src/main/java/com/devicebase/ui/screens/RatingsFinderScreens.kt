@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.appVerticalScroll
 import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
@@ -100,8 +101,12 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
     val filtersActive = brands.isNotEmpty() || yearFrom != null || minPrice != null || maxPrice != null
 
     // Один прокручиваемый список: фильтры больше не вытесняют рейтинг с экрана.
-    AppLazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
-        item {
+    // В ink machine заголовок вынесен из списка: шапка закреплена и не обрезается прокруткой.
+    val ink = LocalInk.current
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+    if (ink) InkTitle("Рейтинги")
+    AppLazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+        if (!ink) item {
             Text(
                 "Рейтинги", Modifier.padding(start = pad, top = 12.dp, bottom = 4.dp),
                 style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold
@@ -233,6 +238,7 @@ fun RatingsScreen(vm: MainViewModel, nav: NavHostController) {
                 )
             }
         }
+    }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.inkHeader
 import com.devicebase.ui.rememberIsWatch
 import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.background
@@ -128,7 +129,7 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
     var showSave by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().inkHeader(underStatusBar = true).padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Сравнение", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (result != null) {
                 IconButton(onClick = { showSave = true }) { Icon(Icons.Filled.Save, "Сохранить сравнение") }
