@@ -13,6 +13,8 @@ data class InkPalette(
     val accent: Color,
     val accentSoft: Color,
     val glint: Color,
+    /** Подложка «комментария», по которой течёт нефть. */
+    val card: Color,
     val colorful: Boolean
 )
 
@@ -21,10 +23,11 @@ val InkTeal = Color(0xFF6FB3B8)
 val InkPink = Color(0xFFC995B4)
 
 fun inkPalette(dark: Boolean, colorful: Boolean): InkPalette {
-    val oil = if (dark) Color(0xFF0B0A0E) else Color(0xFF08070A)
+    val oil = if (dark) Color(0xFF151419) else Color(0xFF161519)
     val white = Color(0xFFF4F2F8)
-    return if (colorful) InkPalette(oil, white, Lavender, Color(0xFFCBBFE6), Lavender, true)
-    else InkPalette(oil, white, white, white, Color(0xFF8C8A94), false)
+    val card = if (dark) Color(0xFF37363E) else Color(0xFFEDEBF1)
+    return if (colorful) InkPalette(oil, white, Lavender, Color(0xFFCBBFE6), Lavender, card, true)
+    else InkPalette(oil, white, white, white, Color(0xFF8C8A94), card, false)
 }
 
 val LocalInkPalette = compositionLocalOf { inkPalette(dark = true, colorful = false) }

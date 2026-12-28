@@ -1,7 +1,6 @@
 package com.devicebase.ui.ink
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,17 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
@@ -27,6 +19,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.devicebase.ui.LocalAnimations
 import com.devicebase.ui.LocalPad
 
@@ -39,8 +44,8 @@ class InkTreeScope {
 }
 
 /**
- * «Дерево» как в комментариях MargyT: заголовок — большая капля,
- * под ней пункты на маленьких каплях, соединённых нефтяными протоками.
+ * Группа в стиле ветки комментариев: сверху «аватарка» в капле нефти, из неё вниз
+ * толстая струя, в конце — капля со стрелкой, которая сворачивает и разворачивает список.
  */
 @Composable
 fun InkTree(
@@ -51,93 +56,184 @@ fun InkTree(
     onToggle: (() -> Unit)? = null,
     content: InkTreeScope.() -> Unit
 ) {
-    val nodes = if (open) InkTreeScope().apply(content).nodes else emptyList()
+    var ownOpen by rememberSaveable(title) { mutableStateOf(open) }
+    val expanded = if (onToggle != null) open else ownOpen
+    val toggle: () -> Unit = onToggle ?: { ownOpen = !ownOpen }
+    val nodes = if (expanded) InkTreeScope().apply(content).nodes else emptyList()
     Column(
-        modifier.fillMaxWidth().padding(horizontal = LocalPad.current, vertical = 6.dp)
+        modifier.fillMaxWidth().padding(horizontal = LocalPad.current, vertical = 8.dp)
             .then(if (LocalAnimations.current) Modifier.animateContentSize() else Modifier)
     ) {
-        InkTreeTitle(title, trailing, hasNodes = nodes.isNotEmpty(), open = open, onToggle = onToggle)
-        nodes.forEachIndexed { i, node -> InkTreeNode(last = i == nodes.lastIndex) { node() } }
+        InkTreeTitle(title, trailing, onToggle = toggle)
+        nodes.forEach { node -> InkTreeNode { node() } }
+        InkTreeEnd(open = expanded, onToggle = toggle)
     }
 }
 
-/** Большая капля-заголовок. */
+private val StemX = 40.dp
+private val StemHalf = 8.dp
+private val AvatarY = 32.dp
+
+/** Верх ветки: подложка с вырезом, капля-нефть, волнистая «аватарка» и заголовок. */
 @Composable
 fun InkTreeTitle(
     title: String,
     trailing: String? = null,
-    hasNodes: Boolean = true,
-    open: Boolean = true,
-    onToggle: (() -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggle: (() -> Unit)? = null
 ) {
     val palette = LocalInkPalette.current
+    val letter = title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
     Row(
         modifier.fillMaxWidth()
-            .drawBehind {
-                if (!hasNodes) return@drawBehind
-                // Перемычка: капля плавно перетекает в вертикальный проток.
-                val x = TrunkX.toPx()
-                val half = TrunkWidth.toPx() / 2
-                val flare = 14.dp.toPx()
-                val path = Path().apply {
-                    moveTo(x - half - flare, size.height - 8.dp.toPx())
-                    quadraticTo(x - half, size.height - 4.dp.toPx(), x - half, size.height + flare * 0.6f)
-                    lineTo(x + half, size.height + flare * 0.6f)
-                    quadraticTo(x + half, size.height - 1.dp.toPx(), x + half + flare, size.height - 1.dp.toPx())
-                    close()
-                }
-                drawPath(path, palette.oil)
-            }
-            .clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp, bottomEnd = 30.dp, bottomStart = 22.dp))
-            .background(palette.oil)
+            .drawBehind { drawTreeHead(palette) }
             .then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 22.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .heightIn(min = 84.dp),
+        verticalAlignment = Alignment.Top
     ) {
+        // Буква-аватарка строго по центру волнистого кружка.
+        Box(Modifier.padding(start = StemX - 20.dp, top = AvatarY - 20.dp).width(40.dp).height(40.dp), contentAlignment = Alignment.Center) {
+            Text(letter, color = palette.oil, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        }
         Text(
-            title, Modifier.weight(1f), color = palette.onOil,
+            title, Modifier.weight(1f).padding(start = 32.dp, top = 20.dp, bottom = 16.dp, end = 12.dp),
+            color = MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
         )
-        if (trailing != null) Text(trailing, color = palette.accentSoft, style = MaterialTheme.typography.labelLarge)
-        if (onToggle != null) {
-            Icon(if (open) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, if (open) "Свернуть" else "Развернуть", tint = palette.onOil)
-        }
+        if (trailing != null) Text(
+            trailing, Modifier.padding(top = 22.dp, end = 12.dp),
+            color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge
+        )
     }
 }
 
-private val TrunkX = 22.dp
-private val TrunkWidth = 6.dp
+private fun DrawScope.drawTreeHead(palette: InkPalette) {
+    fun d(v: Int) = v.dp.toPx()
+    val w = size.width
+    val h = size.height
+    val x = StemX.toPx()
+    val y = AvatarY.toPx()
+    val half = StemHalf.toPx()
 
-/** Один пункт: проток, ответвление и маленькая капля слева от содержимого. */
+    // Подложка: слева бугорок, под аватаркой ложбина, справа поднимается до самого верха.
+    val card = Path().apply {
+        moveTo(0f, h + 1f)
+        lineTo(0f, d(46))
+        quadraticTo(0f, d(34), d(10), d(34))
+        cubicTo(d(16), d(40), x - d(18), d(68), x, d(70))
+        cubicTo(x + d(24), d(68), x + d(38), d(52), x + d(38), d(28))
+        quadraticTo(x + d(38), 0f, x + d(66), 0f)
+        lineTo(w - d(28), 0f)
+        quadraticTo(w, 0f, w, d(28))
+        lineTo(w, h + 1f)
+        close()
+    }
+    drawPath(card, palette.card)
+
+    // Большая капля вокруг аватарки и её перетекание в струю.
+    drawCircle(palette.oil, d(30), Offset(x, y))
+    val funnel = Path().apply {
+        moveTo(x - d(28), y + d(11))
+        cubicTo(x - d(18), y + d(28), x - half, y + d(30), x - half, h - d(6))
+        lineTo(x - half, h + 1f)
+        lineTo(x + half, h + 1f)
+        lineTo(x + half, h - d(6))
+        cubicTo(x + half, y + d(30), x + d(18), y + d(28), x + d(28), y + d(11))
+        close()
+    }
+    drawPath(funnel, palette.oil)
+
+    // Волнистый кружок, как у аватарок в комментариях.
+    val avatar = Path()
+    val steps = 108
+    for (i in 0..steps) {
+        val a = i * 2.0 * PI / steps
+        val r = d(22) + d(2) * cos(a * 9).toFloat()
+        val px = x + r * cos(a).toFloat()
+        val py = y + r * sin(a).toFloat()
+        if (i == 0) avatar.moveTo(px, py) else avatar.lineTo(px, py)
+    }
+    avatar.close()
+    drawPath(avatar, palette.accentSoft)
+}
+
+/** Один пункт: подложка и струя нефти слева от содержимого. */
 @Composable
-fun InkTreeNode(last: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val palette = LocalInkPalette.current
     Box(
         modifier.fillMaxWidth()
             .drawBehind {
-                val x = TrunkX.toPx()
-                val nodeX = 45.dp.toPx()
-                val nodeY = 22.dp.toPx().coerceAtMost(size.height / 2)
-                val bend = 14.dp.toPx()
-                val width = TrunkWidth.toPx()
-                drawLine(
-                    palette.oil, Offset(x, 0f),
-                    Offset(x, if (last) (nodeY - bend).coerceAtLeast(0f) else size.height),
-                    strokeWidth = width
+                drawRect(palette.card, size = size.copy(height = size.height + 1f))
+                val half = StemHalf.toPx()
+                drawRect(
+                    palette.oil, Offset(StemX.toPx() - half, 0f),
+                    size.copy(width = half * 2, height = size.height + 1f)
                 )
-                val branch = Path().apply {
-                    moveTo(x, (nodeY - bend).coerceAtLeast(0f))
-                    quadraticTo(x, nodeY, x + bend, nodeY)
-                    lineTo(nodeX, nodeY)
-                }
-                drawPath(branch, palette.oil, style = Stroke(width = width * 0.8f, cap = StrokeCap.Round))
-                drawCircle(palette.oil, 8.dp.toPx(), Offset(nodeX, nodeY))
-                drawCircle(palette.glint, 2.dp.toPx(), Offset(nodeX - 2.dp.toPx(), nodeY - 2.dp.toPx()))
             }
-            .padding(start = 62.dp, top = 10.dp, bottom = 10.dp, end = 4.dp)
+            .padding(start = 56.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
     ) {
-        content()
+        // ListItem и прочие поверхности внутри ветки берут цвет подложки.
+        MaterialTheme(
+            colorScheme = MaterialTheme.colorScheme.copy(surface = palette.card),
+            typography = MaterialTheme.typography,
+            shapes = MaterialTheme.shapes,
+            content = content
+        )
+    }
+}
+
+/** Низ ветки: струя заканчивается каплей со стрелкой. */
+@Composable
+fun InkTreeEnd(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val palette = LocalInkPalette.current
+    Box(
+        modifier.fillMaxWidth().height(76.dp)
+            .drawBehind {
+                fun d(v: Int) = v.dp.toPx()
+                val w = size.width
+                val h = size.height
+                val card = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(w, 0f)
+                    lineTo(w, h - d(32))
+                    quadraticTo(w, h, w - d(32), h)
+                    lineTo(d(32), h)
+                    quadraticTo(0f, h, 0f, h - d(32))
+                    close()
+                }
+                drawPath(card, palette.card)
+
+                val x = StemX.toPx()
+                val half = StemHalf.toPx()
+                val r = d(22)
+                val cy = h - d(32)
+                val drop = Path().apply {
+                    moveTo(x - half, -1f)
+                    cubicTo(x - half, cy - r - d(2), x - r, cy - r * 0.7f, x - r, cy)
+                    cubicTo(x - r, cy + r * 0.55f, x - r * 0.55f, cy + r, x, cy + r)
+                    cubicTo(x + r * 0.55f, cy + r, x + r, cy + r * 0.55f, x + r, cy)
+                    cubicTo(x + r, cy - r * 0.7f, x + half, cy - r - d(2), x + half, -1f)
+                    close()
+                }
+                drawPath(drop, palette.oil)
+
+                val tip = if (open) cy - d(4) else cy + d(4)
+                val ends = if (open) cy + d(4) else cy - d(4)
+                val chevron = Path().apply {
+                    moveTo(x - d(8), ends)
+                    lineTo(x, tip)
+                    lineTo(x + d(8), ends)
+                }
+                drawPath(
+                    chevron, if (palette.colorful) palette.accent else palette.glint,
+                    style = Stroke(width = d(4), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+            }
+    ) {
+        Box(
+            Modifier.padding(start = StemX - 28.dp, top = 16.dp).width(56.dp).height(56.dp)
+                .clickable(onClickLabel = if (open) "Свернуть" else "Развернуть", onClick = onToggle)
+        )
     }
 }
