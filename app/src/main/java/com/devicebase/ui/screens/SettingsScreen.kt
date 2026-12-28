@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -140,6 +141,7 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
                         headlineContent = {
                             Text(
                                 "Дизайн «ink machine» придуман и разработан Нарезанным в тик-ток моде «margyT».",
+                                fontStyle = FontStyle.Italic,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         },
