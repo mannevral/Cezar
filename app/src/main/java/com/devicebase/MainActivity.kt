@@ -1,5 +1,11 @@
 package com.devicebase
 
+import android.media.AudioManager
+import android.view.KeyEvent
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.SideEffect
+import com.devicebase.ui.ink.InkVolume
+import com.devicebase.ui.ink.InkVolumePanel
 import com.devicebase.ui.ink.InkTouch
 import com.devicebase.ui.ink.InkSway
 import com.devicebase.ui.ink.LocalInkSway
@@ -102,6 +108,30 @@ import com.devicebase.ui.screens.SearchScreen
 import com.devicebase.ui.screens.SettingsScreen
 
 class MainActivity : ComponentActivity() {
+    val inkVolume = InkVolume()
+
+    /** В ink machine кнопки громкости не открывают системный ползунок, а показывают свой. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        val direction = volumeDirection(keyCode) ?: return super.onKeyDown(keyCode, event)
+        val audio = getSystemService(AudioManager::class.java)
+        inkVolume.step(audio, direction)
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean =
+        if (volumeDirection(keyCode) != null) true else super.onKeyUp(keyCode, event)
+
+    /** null — кнопку обрабатывает система: не та кнопка, не тот режим или идёт звонок. */
+    private fun volumeDirection(keyCode: Int): Int? {
+        if (!inkVolume.enabled) return null
+        if (getSystemService(AudioManager::class.java).mode != AudioManager.MODE_NORMAL) return null
+        return when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> AudioManager.ADJUST_RAISE
+            KeyEvent.KEYCODE_VOLUME_DOWN -> AudioManager.ADJUST_LOWER
+            else -> null
+        }
+    }
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase.withWatchDensity())
     }
@@ -163,6 +193,16 @@ fun AppRoot(vm: MainViewModel) {
     CompositionLocalProvider(LocalInkTouch provides inkTouch, LocalInkSway provides inkSway, LocalInkWave provides inkWave) {
         Box(Modifier.fillMaxSize().trackInkTouch(inkTouch).trackInkSway(inkSway)) {
             AppScaffold(vm)
+            val activity = LocalContext.current as? MainActivity
+            val ink = LocalInk.current
+            SideEffect { activity?.inkVolume?.enabled = ink }
+            if (ink && activity != null) {
+                val audio = remember(activity) { activity.getSystemService(AudioManager::class.java) }
+                InkVolumePanel(
+                    activity.inkVolume, audio,
+                    Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 110.dp)
+                )
+            }
             AnimatedVisibility(visible = showIntro, exit = fadeOut()) { IntroOverlay() }
         }
     }
