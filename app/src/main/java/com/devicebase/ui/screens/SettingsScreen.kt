@@ -121,14 +121,15 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
             if (!watch) {
             SettingsGroup("Интерфейс") {
                 node {
-                    Column(Modifier.padding(horizontal = pad)) {
+                    Column(Modifier.padding(horizontal = if (ink) 8.dp else pad)) {
                         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                             UiStyle.values().forEachIndexed { i, style ->
                                 SegmentedButton(
                                     selected = s.uiStyle == style,
                                     onClick = { vm.setUiStyle(style) },
                                     shape = SegmentedButtonDefaults.itemShape(i, UiStyle.values().size),
-                                    label = { Text(style.label) }
+                                    icon = {},
+                                    label = { Text(style.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) }
                                 )
                             }
                         }
@@ -156,14 +157,15 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
             }
             SettingsGroup("Внешний вид") {
                 node {
-                Column(Modifier.padding(horizontal = pad)) {
+                Column(Modifier.padding(horizontal = if (ink) 8.dp else pad)) {
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         ThemeMode.values().forEachIndexed { i, mode ->
                             SegmentedButton(
                                 selected = s.theme == mode,
                                 onClick = { vm.setTheme(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.values().size),
-                                label = { Text(mode.label) }
+                                icon = {},
+                                label = { Text(mode.label, maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium) }
                             )
                         }
                     }

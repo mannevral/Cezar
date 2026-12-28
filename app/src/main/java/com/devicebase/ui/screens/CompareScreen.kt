@@ -3,6 +3,7 @@ package com.devicebase.ui.screens
 import com.devicebase.ui.ink.InkTree
 import com.devicebase.ui.ink.InkTreeTitle
 import com.devicebase.ui.ink.InkTreeNode
+import com.devicebase.ui.ink.InkTreeEnd
 import com.devicebase.ui.ink.LocalInk
 import androidx.compose.foundation.lazy.itemsIndexed
 import com.devicebase.ui.ink.OnOil
@@ -305,6 +306,8 @@ private fun TableTab(
     onCategories: (Set<String>) -> Unit
 ) {
     val pad = LocalPad.current
+    // Свёрнутые категории в режиме ink machine.
+    var collapsed by rememberSaveable { mutableStateOf(listOf<String>()) }
     val labels = remember { listOf<String>("Общее") + Category.values().map { it.label } }
 
     val tableItems = remember(result, hideEqual, categories) {
@@ -369,7 +372,12 @@ private fun TableTab(
             val ink = LocalInk.current
             when (item) {
                 is TableItem.Header -> if (ink) {
-                    InkTreeTitle(item.title, modifier = Modifier.padding(start = pad, end = pad, top = 12.dp))
+                    val closed = item.title in collapsed
+                    val toggle: () -> Unit = { collapsed = if (closed) collapsed - item.title else collapsed + item.title }
+                    Column(Modifier.padding(start = pad, end = pad, top = 16.dp)) {
+                        InkTreeTitle(item.title, onToggle = toggle)
+                        if (closed) InkTreeEnd(open = false, onToggle = toggle)
+                    }
                 } else Text(
                     item.title,
                     Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 16.dp, bottom = 4.dp),
@@ -381,21 +389,24 @@ private fun TableTab(
                     val row = item.row
                     val differs = highlightDiff && !row.allEqual
                     if (ink) {
-                        InkTreeNode(
-                            last = tableItems.getOrNull(index + 1) !is TableItem.Data,
-                            modifier = Modifier.padding(horizontal = pad)
-                        ) {
-                            Column {
-                                Text(row.spec.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                result.devices.forEachIndexed { i, d ->
-                                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                                        Text(d.fullName, Modifier.weight(0.45f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
-                                        Text(
-                                            row.texts.getOrNull(i) ?: NO_DATA, Modifier.weight(0.55f), textAlign = TextAlign.End,
-                                            fontWeight = if (i in row.best) FontWeight.ExtraBold else FontWeight.Normal
-                                        )
+                        val cat = categoryLabel(row.spec.category)
+                        if (cat !in collapsed) Column(Modifier.padding(horizontal = pad)) {
+                            InkTreeNode {
+                                Column {
+                                    Text(row.spec.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    result.devices.forEachIndexed { i, d ->
+                                        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                            Text(d.fullName, Modifier.weight(0.45f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                            Text(
+                                                row.texts.getOrNull(i) ?: NO_DATA, Modifier.weight(0.55f), textAlign = TextAlign.End,
+                                                fontWeight = if (i in row.best) FontWeight.ExtraBold else FontWeight.Normal
+                                            )
+                                        }
                                     }
                                 }
+                            }
+                            if (tableItems.getOrNull(index + 1) !is TableItem.Data) {
+                                InkTreeEnd(open = true, onToggle = { collapsed = collapsed + cat })
                             }
                         }
                     } else Card(
