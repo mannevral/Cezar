@@ -3,6 +3,8 @@ package com.devicebase
 import com.devicebase.ui.ink.InkTouch
 import com.devicebase.ui.ink.InkSway
 import com.devicebase.ui.ink.LocalInkSway
+import com.devicebase.ui.ink.LocalInkWave
+import com.devicebase.ui.ink.rememberWavePhase
 import com.devicebase.ui.ink.trackInkSway
 import com.devicebase.ui.ink.LocalInkTouch
 import com.devicebase.ui.ink.trackInkTouch
@@ -157,7 +159,8 @@ fun AppRoot(vm: MainViewModel) {
     }
     val inkTouch = remember { InkTouch() }
     val inkSway = remember { InkSway() }
-    CompositionLocalProvider(LocalInkTouch provides inkTouch, LocalInkSway provides inkSway) {
+    val inkWave = if (LocalInk.current) rememberWavePhase(3200) else null
+    CompositionLocalProvider(LocalInkTouch provides inkTouch, LocalInkSway provides inkSway, LocalInkWave provides inkWave) {
         Box(Modifier.fillMaxSize().trackInkTouch(inkTouch).trackInkSway(inkSway)) {
             AppScaffold(vm)
             AnimatedVisibility(visible = showIntro, exit = fadeOut()) { IntroOverlay() }
