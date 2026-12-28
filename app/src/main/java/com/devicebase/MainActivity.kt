@@ -1,6 +1,9 @@
 package com.devicebase
 
 import com.devicebase.ui.ink.InkTouch
+import com.devicebase.ui.ink.InkSway
+import com.devicebase.ui.ink.LocalInkSway
+import com.devicebase.ui.ink.trackInkSway
 import com.devicebase.ui.ink.LocalInkTouch
 import com.devicebase.ui.ink.trackInkTouch
 import android.content.Context
@@ -153,8 +156,9 @@ fun AppRoot(vm: MainViewModel) {
         showIntro = false
     }
     val inkTouch = remember { InkTouch() }
-    CompositionLocalProvider(LocalInkTouch provides inkTouch) {
-        Box(Modifier.fillMaxSize().trackInkTouch(inkTouch)) {
+    val inkSway = remember { InkSway() }
+    CompositionLocalProvider(LocalInkTouch provides inkTouch, LocalInkSway provides inkSway) {
+        Box(Modifier.fillMaxSize().trackInkTouch(inkTouch).trackInkSway(inkSway)) {
             AppScaffold(vm)
             AnimatedVisibility(visible = showIntro, exit = fadeOut()) { IntroOverlay() }
         }
