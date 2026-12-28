@@ -38,6 +38,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 import com.devicebase.ui.LocalAnimations
 import com.devicebase.ui.LocalPad
 
@@ -204,11 +205,14 @@ fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
 private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) {
     val x = StemX.toPx()
     val half = StemHalf.toPx()
-    val extra = 15.dp.toPx() - half
+    // Капля — настоящий круг, а к струе он переходит короткой вогнутой шейкой.
+    val r = 15.dp.toPx()
+    val neck = 7.dp.toPx()
+    val neckY = sqrt((r + neck) * (r + neck) - (half + neck) * (half + neck))
+    val joinY = neckY * r / (r + neck)
     val h = size.height
     val cy = dropY.coerceIn(1f, (h - 1f).coerceAtLeast(1f))
-    val tail = minOf(24.dp.toPx(), cy, h - cy).coerceAtLeast(12.dp.toPx())
-    val step = 3.dp.toPx()
+    val step = 1.5.dp.toPx()
     val quarter = (PI / 2).toFloat()
 
     fun center(y: Float): Float {
@@ -217,10 +221,12 @@ private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) 
         return x + shift * k * k
     }
     fun width(y: Float): Float {
-        val d = abs(y - cy) / tail
-        if (d >= 1f) return half
-        val k = cos(quarter * d)
-        return half + extra * k * k
+        val d = abs(y - cy)
+        return when {
+            d >= neckY -> half
+            d <= joinY -> sqrt(r * r - d * d)
+            else -> half + neck - sqrt((neck * neck - (d - neckY) * (d - neckY)).coerceAtLeast(0f))
+        }
     }
 
     val ys = ArrayList<Float>()
