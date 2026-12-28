@@ -1,5 +1,8 @@
 package com.devicebase
 
+import com.devicebase.ui.ink.InkTouch
+import com.devicebase.ui.ink.LocalInkTouch
+import com.devicebase.ui.ink.trackInkTouch
 import android.content.Context
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -149,9 +152,12 @@ fun AppRoot(vm: MainViewModel) {
         delay(1100)
         showIntro = false
     }
-    Box(Modifier.fillMaxSize()) {
-        AppScaffold(vm)
-        AnimatedVisibility(visible = showIntro, exit = fadeOut()) { IntroOverlay() }
+    val inkTouch = remember { InkTouch() }
+    CompositionLocalProvider(LocalInkTouch provides inkTouch) {
+        Box(Modifier.fillMaxSize().trackInkTouch(inkTouch)) {
+            AppScaffold(vm)
+            AnimatedVisibility(visible = showIntro, exit = fadeOut()) { IntroOverlay() }
+        }
     }
 }
 

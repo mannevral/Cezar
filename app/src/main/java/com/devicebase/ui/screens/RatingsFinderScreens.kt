@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.InkTree
 import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.appVerticalScroll
 import com.devicebase.ui.AppLazyColumn
@@ -337,7 +338,17 @@ fun FinderScreen(vm: MainViewModel, nav: NavHostController) {
             }
             itemsIndexed(results, key = { _, r -> r.device.id }) { i, r ->
                 val open = expandedId == r.device.id
-                Card(
+                if (LocalInk.current) {
+                    InkTree(
+                        "${i + 1}. ${r.device.fullName}", trailing = "${r.score.toInt()}  ",
+                        open = open, onToggle = { expandedId = if (open) null else r.device.id }
+                    ) {
+                        node { Text(r.summary) }
+                        r.met.forEach { node { Text("✓ $it") } }
+                        r.unmet.forEach { node { Text("⚠ $it", color = MaterialTheme.colorScheme.error) } }
+                        node { Button(onClick = { nav.openDevice(r.device.id) }) { Text("Открыть") } }
+                    }
+                } else Card(
                     onClick = { expandedId = if (open) null else r.device.id },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
                     shape = RoundedCornerShape(20.dp),

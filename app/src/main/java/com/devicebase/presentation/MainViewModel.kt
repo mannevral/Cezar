@@ -744,6 +744,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- Настройки ----------
 
     fun setUiStyle(v: com.devicebase.data.settings.UiStyle) = viewModelScope.launch { settingsRepo.setUiStyle(v) }
+    fun setInkColorful(v: Boolean) = viewModelScope.launch { settingsRepo.setInkColorful(v) }
     fun setTheme(v: ThemeMode) = viewModelScope.launch { settingsRepo.setTheme(v) }
     fun setDynamicColor(v: Boolean) = viewModelScope.launch { settingsRepo.setDynamicColor(v) }
     fun setAccent(v: Int) = viewModelScope.launch { settingsRepo.setAccent(v) }

@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.InkTree
+import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.AppLazyColumn
 import android.content.Intent
 import androidx.compose.animation.animateContentSize
@@ -129,6 +131,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
         return
     }
     val d = observedDevice!!
+    val ink = LocalInk.current
 
     val ctx = SpecContext(scoring, if (settings.imperial) UnitSystem.IMPERIAL else UnitSystem.METRIC)
     val u = user[id]
@@ -143,7 +146,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
             IconButton(onClick = { vm.toggleFavorite(id) }) {
                 Icon(
                     if (u?.favorite == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder, "Избранное",
-                    tint = if (u?.favorite == true) androidx.compose.ui.graphics.Color(0xFFE5484D) else MaterialTheme.colorScheme.onSurface
+                    tint = if (u?.favorite == true) androidx.compose.ui.graphics.Color(0xFFE5484D) else androidx.compose.material3.LocalContentColor.current
                 )
             }
         }
@@ -228,7 +231,16 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
             val categories: List<Category?> = listOf(null) + Category.values().toList()
             items(categories, key = { categoryLabel(it) }) { c ->
                 val specs = Specs.forCategory(c)
-                if (specs.isNotEmpty()) {
+                if (specs.isNotEmpty() && LocalInk.current) {
+                    val key = categoryLabel(c)
+                    val open = key in expanded
+                    InkTree(
+                        key, trailing = c?.let { scoring.score(d, it) }?.let { "${it.toInt()}/100  " },
+                        open = open, onToggle = { expanded = if (open) expanded - key else expanded + key }
+                    ) {
+                        specs.forEach { spec -> node { SpecLine(spec, d, ctx) { info = spec } } }
+                    }
+                } else if (specs.isNotEmpty()) {
                     val key = categoryLabel(c)
                     val open = key in expanded
                     Column(
@@ -252,19 +264,7 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                                 Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
                                     specs.forEachIndexed { i, spec ->
                                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
-                                            Row(Modifier.weight(0.45f), verticalAlignment = Alignment.CenterVertically) {
-                                                Text(spec.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
-                                                InfoIconButton { info = spec }
-                                            }
-                                            val text = spec.text(d, ctx)
-                                            Text(
-                                                text, Modifier.weight(0.55f),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                color = if (text == NO_DATA) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
-                                            )
-                                        }
+                                        Box(Modifier.padding(vertical = 8.dp)) { SpecLine(spec, d, ctx) { info = spec } }
                                     }
                                 }
                             }
@@ -292,6 +292,14 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
             item {
                 Column {
                     val c = scoring.soc(d)
+                    if (LocalInk.current) {
+                        InkTree("Процессор") {
+                            node {
+                                if (c != null) AssistChip(onClick = { nav.openChip(c.name) }, label = { Text("${c.name} · подробнее") })
+                                else Text(NO_DATA)
+                            }
+                        }
+                    } else {
                     SectionTitle("Процессор")
                     if (c != null) {
                         AssistChip(
@@ -300,24 +308,38 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
                             modifier = Modifier.padding(horizontal = pad)
                         )
                     }
+                    }
                 }
             }
 
             if (generations.size > 1) {
-                item { SectionTitle("Поколения серии «${d.series}»") }
-                items(generations, key = { "g" + it.id }) { g ->
-                    Row(
-                        Modifier.fillMaxWidth().clickable { nav.openDevice(g.id) }.padding(horizontal = pad, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(g.year.takeIf { it > 0 }?.toString() ?: "—", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
-                        Column(Modifier.weight(1f)) {
-                            Text(g.name + if (g.id == id) "  (текущее)" else "")
-                            ValueBar(
-                                (scoring.overall(g) / 100.0).toFloat(), Modifier.padding(top = 4.dp)
-                            )
+                if (ink) item {
+                    InkTree("Поколения серии «${d.series}»") {
+                        generations.forEach { g ->
+                            node {
+                                Column(Modifier.fillMaxWidth().clickable { nav.openDevice(g.id) }) {
+                                    Text("${g.year.takeIf { it > 0 } ?: "—"} · ${g.name}" + if (g.id == id) "  (текущее)" else "")
+                                    ValueBar((scoring.overall(g) / 100.0).toFloat(), Modifier.padding(top = 4.dp))
+                                }
+                            }
                         }
-                        Text("  ${scoring.overall(g).toInt()}", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    item { SectionTitle("Поколения серии «${d.series}»") }
+                    items(generations, key = { "g" + it.id }) { g ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { nav.openDevice(g.id) }.padding(horizontal = pad, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(g.year.takeIf { it > 0 }?.toString() ?: "—", Modifier.width(56.dp), fontWeight = FontWeight.SemiBold)
+                            Column(Modifier.weight(1f)) {
+                                Text(g.name + if (g.id == id) "  (текущее)" else "")
+                                ValueBar(
+                                    (scoring.overall(g) / 100.0).toFloat(), Modifier.padding(top = 4.dp)
+                                )
+                            }
+                            Text("  ${scoring.overall(g).toInt()}", fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
                 item {
@@ -358,12 +380,43 @@ fun DeviceScreen(vm: MainViewModel, nav: NavHostController, id: String) {
     }
 }
 
+/** Строка характеристики: название с подсказкой и значение. */
+@Composable
+private fun SpecLine(spec: Spec, d: Device, ctx: SpecContext, onInfo: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Row(Modifier.weight(0.45f), verticalAlignment = Alignment.CenterVertically) {
+            Text(spec.label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f, fill = false))
+            InfoIconButton { onInfo() }
+        }
+        val text = spec.text(d, ctx)
+        Text(
+            text, Modifier.weight(0.55f),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = if (text == NO_DATA) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
 @Composable
 private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
     val parts = remember(d, scoring) { scoring.explain(d) }
     var open by rememberSaveable(d.id) { mutableStateOf(false) }
     var info by remember { mutableStateOf<ScorePart?>(null) }
-    Card(
+    if (LocalInk.current) {
+        InkTree("Из чего складывается оценка", trailing = "${scoring.overall(d).toInt()}/100  ", open = open, onToggle = { open = !open }) {
+            parts.forEach { p ->
+                node {
+                    Row(Modifier.fillMaxWidth().clickable { info = p }) {
+                        Text(p.category.label, Modifier.weight(1f))
+                        Text(p.score?.let { "${it.toInt()}" } ?: "нет данных", fontWeight = FontWeight.Bold)
+                        Text(p.contribution?.let { "  +${it.fmt(1)}" } ?: "", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            node { Text("Взвешенное среднее категорий с данными. Нажмите на категорию, чтобы увидеть формулу.", style = MaterialTheme.typography.bodySmall) }
+        }
+    } else Card(
         onClick = { open = !open },
         modifier = Modifier.fillMaxWidth().padding(horizontal = LocalPad.current, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -424,6 +477,18 @@ private fun ScoreBreakdownCard(d: Device, scoring: Scoring) {
 @Composable
 private fun BenchmarkCard(d: Device) {
     val pad = LocalPad.current
+    if (LocalInk.current) {
+        InkTree("Бенчмарки") {
+            d.antutu?.let { node { Text("AnTuTu: $it") } }
+            d.geekbenchSingle?.let { node { Text("Geekbench 6, одно ядро: $it") } }
+            d.geekbenchMulti?.let { node { Text("Geekbench 6, все ядра: $it") } }
+            d.benchmarks["phonearena.cameraScore"]?.let { node { Text("PhoneArena camera score: $it") } }
+            d.benchmarks["phonearena.photoScore"]?.let { node { Text("PhoneArena фото: $it") } }
+            d.benchmarks["phonearena.videoScore"]?.let { node { Text("PhoneArena видео: $it") } }
+            node { Text("Данные NanoReview: результаты телефона или его чипа. Это чужие тесты.", style = MaterialTheme.typography.bodySmall) }
+        }
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -449,6 +514,16 @@ private fun BenchmarkCard(d: Device) {
 @Composable
 private fun PriceCard(d: Device) {
     val pad = LocalPad.current
+    if (LocalInk.current) {
+        InkTree("Цена в магазинах") {
+            node { Text("От ${d.priceEur} €", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold) }
+            d.priceMedianEur?.let { node { Text("Медиана: $it €") } }
+            d.priceOffers?.let { node { Text("Предложений: $it") } }
+            d.priceHistory.entries.sortedBy { it.key }.takeLast(8).forEach { (date, eur) -> node { Text("$date — $eur €") } }
+            node { Text("Данные Kimovil на ${d.priceUpdatedAt ?: NO_DATA}. Проверяйте цену в магазине.", style = MaterialTheme.typography.bodySmall) }
+        }
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -492,6 +567,17 @@ private fun PriceCard(d: Device) {
 @Composable
 private fun SourcesCard(d: Device) {
     val pad = LocalPad.current
+    if (LocalInk.current) {
+        InkTree("Источники и актуальность") {
+            node { Text("Данные обновлены: ${d.updatedAt ?: NO_DATA}") }
+            if (d.sources.isEmpty()) node { Text("Источник: $NO_DATA") }
+            d.sources.forEach { node { Text(it) } }
+            d.fieldSources.entries.groupBy({ it.value }, { it.key }).forEach { (src, names) ->
+                node { Text("$src: ${names.joinToString()}", style = MaterialTheme.typography.bodySmall) }
+            }
+        }
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -528,6 +614,19 @@ private fun FactCheckCard(d: Device) {
         com.devicebase.domain.usecase.FactCheckLevel.MEDIUM -> MaterialTheme.colorScheme.tertiary
         com.devicebase.domain.usecase.FactCheckLevel.LOW -> MaterialTheme.colorScheme.error
     }
+    if (LocalInk.current) {
+        InkTree("Фактчекинг Cezar") {
+            node { Text("Статус проверки: ${report.level.label}", color = levelColor, fontWeight = FontWeight.SemiBold) }
+            if (report.recognizedSources.isNotEmpty()) {
+                node { Text("Распознанные источники: ${report.recognizedSources.joinToString()}") }
+                node { Text("Поля с установленным происхождением: ${report.fieldCoverage}%. Это полнота атрибуции, а не вероятность истинности.", style = MaterialTheme.typography.bodySmall) }
+            }
+            report.findings.forEach { node { Text(it, style = MaterialTheme.typography.bodySmall) } }
+            node { Text("Проверка камеры: ${report.cameraEvidenceLevel.label}. ${report.cameraNote}", style = MaterialTheme.typography.bodySmall) }
+            node { Text("Достоверность не изменяет оценку смартфона.", style = MaterialTheme.typography.bodySmall) }
+        }
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -561,6 +660,12 @@ private fun FactCheckCard(d: Device) {
 private fun VerifyCard(d: Device) {
     val pad = LocalPad.current
     val ok = d.verification == "confirmed"
+    if (LocalInk.current) {
+        InkTree(if (d.verification == "confirmed") "✓ Данные сверены по двум источникам" else "⚠ Источники расходятся") {
+            d.verifyNote?.let { node { Text(it, style = MaterialTheme.typography.bodySmall) } }
+        }
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),
@@ -581,6 +686,17 @@ private fun VerifyCard(d: Device) {
 @Composable
 private fun NanoScoresCard(d: Device) {
     val pad = LocalPad.current
+    if (LocalInk.current) {
+        InkTree("Оценки NanoReview") {
+            listOf(
+                "Общая" to d.nrScore, "Дисплей" to d.nrDisplay, "Камера" to d.nrCamera,
+                "Производительность" to d.nrPerformance, "Игры" to d.nrGaming,
+                "Батарея" to d.nrBattery, "Связь" to d.nrConnectivity
+            ).forEach { (label, v) -> if (v != null) node { Text("$label: $v из 100") } }
+            node { Text("Это оценки стороннего сайта.", style = MaterialTheme.typography.bodySmall) }
+        }
+        return
+    }
     Card(
         modifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
         shape = RoundedCornerShape(18.dp),

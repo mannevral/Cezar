@@ -1,5 +1,11 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.InkTree
+import com.devicebase.ui.ink.InkTreeTitle
+import com.devicebase.ui.ink.InkTreeNode
+import com.devicebase.ui.ink.LocalInk
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.devicebase.ui.ink.OnOil
 import com.devicebase.ui.ink.inkHeader
 import com.devicebase.ui.rememberIsWatch
 import com.devicebase.ui.AppLazyColumn
@@ -129,16 +135,18 @@ fun CompareScreen(vm: MainViewModel, nav: NavHostController) {
     var showSave by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().inkHeader(underStatusBar = true).padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Сравнение", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (result != null) {
-                IconButton(onClick = { showSave = true }) { Icon(Icons.Filled.Save, "Сохранить сравнение") }
-                IconButton(onClick = { shareText(context, "Сравнение CezarDevices", compareText(result)) }) {
-                    Icon(Icons.Filled.Share, "Поделиться")
+        OnOil {
+            Row(Modifier.fillMaxWidth().inkHeader(underStatusBar = true).padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Сравнение", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                if (result != null) {
+                    IconButton(onClick = { showSave = true }) { Icon(Icons.Filled.Save, "Сохранить сравнение") }
+                    IconButton(onClick = { shareText(context, "Сравнение CezarDevices", compareText(result)) }) {
+                        Icon(Icons.Filled.Share, "Поделиться")
+                    }
                 }
-            }
-            if (selected.isNotEmpty()) {
-                IconButton(onClick = { vm.setCompare(emptyList()) }) { Icon(Icons.Filled.Delete, "Очистить") }
+                if (selected.isNotEmpty()) {
+                    IconButton(onClick = { vm.setCompare(emptyList()) }) { Icon(Icons.Filled.Delete, "Очистить") }
+                }
             }
         }
 
@@ -357,9 +365,12 @@ private fun TableTab(
             item { EmptyState("Различий нет", "По выбранным категориям все характеристики совпадают.") }
         }
 
-        items(tableItems) { item ->
+        itemsIndexed(tableItems) { index, item ->
+            val ink = LocalInk.current
             when (item) {
-                is TableItem.Header -> Text(
+                is TableItem.Header -> if (ink) {
+                    InkTreeTitle(item.title, modifier = Modifier.padding(start = pad, end = pad, top = 12.dp))
+                } else Text(
                     item.title,
                     Modifier.fillMaxWidth().padding(start = pad, end = pad, top = 16.dp, bottom = 4.dp),
                     style = MaterialTheme.typography.titleMedium,
@@ -369,7 +380,25 @@ private fun TableTab(
                 is TableItem.Data -> {
                     val row = item.row
                     val differs = highlightDiff && !row.allEqual
-                    Card(
+                    if (ink) {
+                        InkTreeNode(
+                            last = tableItems.getOrNull(index + 1) !is TableItem.Data,
+                            modifier = Modifier.padding(horizontal = pad)
+                        ) {
+                            Column {
+                                Text(row.spec.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                result.devices.forEachIndexed { i, d ->
+                                    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                                        Text(d.fullName, Modifier.weight(0.45f), style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                                        Text(
+                                            row.texts.getOrNull(i) ?: NO_DATA, Modifier.weight(0.55f), textAlign = TextAlign.End,
+                                            fontWeight = if (i in row.best) FontWeight.ExtraBold else FontWeight.Normal
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else Card(
                         Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
@@ -429,6 +458,7 @@ private fun TableTab(
 @Composable
 private fun SummaryTab(r: CompareResult) {
     val pad = LocalPad.current
+    val ink = LocalInk.current
     AppLazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item {
             Card(
@@ -465,7 +495,24 @@ private fun SummaryTab(r: CompareResult) {
         items(Category.values().toList()) { c ->
             val scores = r.categoryScores.getValue(c)
             val winners = r.winners.getValue(c)
-            Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp)) {
+            if (LocalInk.current) {
+                InkTree(
+                    c.label, trailing = when {
+                        winners.isNotEmpty() -> winners.joinToString { r.devices[it].name }
+                        scores.filterNotNull().size < 2 -> "нет данных"
+                        else -> "ничья"
+                    }
+                ) {
+                    r.devices.forEachIndexed { i, d ->
+                        node {
+                            Column {
+                                Text("${d.name}: ${scores[i]?.toInt() ?: "—"}", style = MaterialTheme.typography.bodyMedium)
+                                ValueBar(((scores[i] ?: 0.0) / 100.0).toFloat())
+                            }
+                        }
+                    }
+                }
+            } else Column(Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 6.dp)) {
                 Row {
                     Text(c.label, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
                     Text(
@@ -490,7 +537,12 @@ private fun SummaryTab(r: CompareResult) {
 
         item { SectionTitle("Сильные и слабые стороны") }
         items(r.devices.indices.toList()) { i ->
-            Card(
+            if (LocalInk.current) {
+                InkTree(r.devices[i].fullName) {
+                    node { Text("Сильные: " + r.strengths[i].joinToString().ifEmpty { "выраженных нет" }) }
+                    node { Text("Слабые: " + r.weaknesses[i].joinToString().ifEmpty { "выраженных нет" }) }
+                }
+            } else Card(
                 Modifier.fillMaxWidth().padding(horizontal = pad, vertical = 4.dp),
                 shape = RoundedCornerShape(18.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
@@ -510,15 +562,21 @@ private fun SummaryTab(r: CompareResult) {
         }
 
         if (r.differences.isNotEmpty()) {
-            item { SectionTitle("Главные различия") }
-            items(r.differences) { line ->
-                Text("• $line", Modifier.padding(horizontal = pad, vertical = 2.dp), style = MaterialTheme.typography.bodyMedium)
+            if (ink) item { InkTree("Главные различия") { r.differences.forEach { line -> node { Text(line) } } } }
+            else {
+                item { SectionTitle("Главные различия") }
+                items(r.differences) { line ->
+                    Text("• $line", Modifier.padding(horizontal = pad, vertical = 2.dp), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
         if (r.scenarios.isNotEmpty()) {
-            item { SectionTitle("Что выбрать в зависимости от задачи") }
-            items(r.scenarios) { line ->
-                Text("• $line", Modifier.padding(horizontal = pad, vertical = 2.dp), style = MaterialTheme.typography.bodyMedium)
+            if (ink) item { InkTree("Что выбрать в зависимости от задачи") { r.scenarios.forEach { line -> node { Text(line) } } } }
+            else {
+                item { SectionTitle("Что выбрать в зависимости от задачи") }
+                items(r.scenarios) { line ->
+                    Text("• $line", Modifier.padding(horizontal = pad, vertical = 2.dp), style = MaterialTheme.typography.bodyMedium)
+                }
             }
         }
         item {
@@ -541,6 +599,43 @@ private fun SizesTab(devices: List<Device>) {
     val sized = devices.filter { it.heightMm != null && it.widthMm != null }
     val maxT = devices.mapNotNull { it.thicknessMm }.maxOrNull() ?: 1.0
     val maxW = devices.maxOf { it.weightG }
+
+    if (LocalInk.current) {
+        AppLazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 90.dp)) {
+            item {
+                InkTree("Толщина") {
+                    devices.forEach { d ->
+                        node {
+                            Column {
+                                Text("${d.name}: ${d.thicknessMm?.let { "${it.fmt(2)} мм" } ?: "Нет данных"}")
+                                ValueBar(((d.thicknessMm ?: 0.0) / maxT).toFloat())
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                InkTree("Вес") {
+                    devices.forEach { d ->
+                        node {
+                            Column {
+                                Text("${d.name}: ${d.weightG} г")
+                                ValueBar(d.weightG.toFloat() / maxW)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                InkTree("Экраны") {
+                    devices.forEach { d ->
+                        node { Text("${d.fullName}: ${d.displayInches.fmt(2)}″, ${d.resolution.replace("x", "×")}, ${d.refreshHz?.let { "$it Гц" } ?: "Нет данных"}, ${d.panel}") }
+                    }
+                }
+            }
+        }
+        return
+    }
 
     AppLazyColumn(Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
         item { SectionTitle("Толщина") }

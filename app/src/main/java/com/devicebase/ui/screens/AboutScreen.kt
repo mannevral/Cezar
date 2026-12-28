@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.InkTree
+import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.appVerticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -81,6 +83,10 @@ fun AboutScreen(nav: NavHostController) {
 
 @Composable
 private fun Section(title: String, text: String) {
+    if (LocalInk.current) {
+        InkTree(title) { node { Text(text, style = MaterialTheme.typography.bodyMedium) } }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)
         Text(text, style = MaterialTheme.typography.bodyMedium)

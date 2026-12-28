@@ -1,5 +1,7 @@
 package com.devicebase.ui
 
+import com.devicebase.ui.ink.LocalInk
+import com.devicebase.ui.ink.LocalInkPalette
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -73,7 +75,15 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
         modifier.fillMaxWidth().padding(horizontal = LocalPad.current, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+        if (LocalInk.current) {
+            val palette = LocalInkPalette.current
+            Box(Modifier.weight(1f)) {
+                Text(
+                    text, Modifier.clip(RoundedCornerShape(24.dp)).background(palette.oil).padding(horizontal = 18.dp, vertical = 10.dp),
+                    color = palette.onOil, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                )
+            }
+        } else Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (action != null) TextButton(onClick = onAction) { Text(action) }
     }
 }

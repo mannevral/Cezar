@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.OnOil
+import com.devicebase.ui.ink.LocalInkPalette
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.ui.graphics.Color
@@ -129,9 +131,13 @@ fun BackTopBar(title: String, nav: NavHostController, actions: @Composable andro
             navigationIcon = {
                 IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
             },
-            actions = actions,
-            colors = if (LocalInk.current) TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            else TopAppBarDefaults.topAppBarColors()
+            actions = { OnOil { actions() } },
+            colors = if (LocalInk.current) LocalInkPalette.current.let {
+                TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent, titleContentColor = it.onOil,
+                    navigationIconContentColor = it.onOil, actionIconContentColor = it.onOil
+                )
+            } else TopAppBarDefaults.topAppBarColors()
         )
     }
 }
@@ -142,6 +148,7 @@ fun InkTitle(title: String) {
     Box(Modifier.fillMaxWidth().inkHeader(underStatusBar = true)) {
         Text(
             title, Modifier.padding(horizontal = LocalPad.current, vertical = 10.dp),
+            color = LocalInkPalette.current.onOil,
             style = MaterialTheme.typography.headlineSmall, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
         )
     }

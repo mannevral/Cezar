@@ -8,7 +8,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.devicebase.data.settings.UiStyle
-import com.devicebase.ui.ink.InkColors
+import com.devicebase.ui.ink.LocalInkPalette
+import com.devicebase.ui.ink.inkPalette
 import com.devicebase.ui.ink.LocalInk
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
@@ -85,30 +86,61 @@ private fun accentScheme(accent: Color, dark: Boolean): ColorScheme =
         )
     }
 
-private val inkScheme = darkColorScheme(
-    primary = InkColors.Accent,
-    onPrimary = InkColors.Oil,
-    primaryContainer = Color(0xFF4A4160),
-    onPrimaryContainer = InkColors.Text,
-    secondary = InkColors.AccentSoft,
-    onSecondary = InkColors.Oil,
-    secondaryContainer = Color(0xFF37313F),
-    onSecondaryContainer = InkColors.Text,
-    tertiary = InkColors.Teal,
-    background = InkColors.Background,
-    onBackground = InkColors.Text,
-    surface = InkColors.Background,
-    onSurface = InkColors.Text,
-    surfaceVariant = Color(0xFF34313C),
-    onSurfaceVariant = Color(0xFFADA8B9),
-    surfaceContainerLowest = InkColors.Oil,
-    surfaceContainerLow = Color(0xFF18171C),
-    surfaceContainer = Color(0xFF17161B),
-    surfaceContainerHigh = Color(0xFF17161B),
-    surfaceContainerHighest = Color(0xFF17161B),
-    outline = Color(0xFF6B6578),
-    outlineVariant = Color(0xFF3B3744)
-)
+/** Палитра ink machine: тёмная или белая, монохромная или «цветная нефть». */
+private fun inkScheme(dark: Boolean, colorful: Boolean, oil: Color): ColorScheme =
+    if (dark) {
+        val text = Color(0xFFECEAF0)
+        darkColorScheme(
+            primary = if (colorful) Color(0xFF9C8DBA) else Color(0xFFE6E4EA),
+            onPrimary = oil,
+            primaryContainer = if (colorful) Color(0xFF4A4160) else Color(0xFF45434C),
+            onPrimaryContainer = text,
+            secondary = if (colorful) Color(0xFFCBBFE6) else Color(0xFFC9C7CF),
+            onSecondary = oil,
+            secondaryContainer = if (colorful) Color(0xFF3E3749) else Color(0xFF3B3A42),
+            onSecondaryContainer = text,
+            tertiary = if (colorful) Color(0xFF6FB3B8) else Color(0xFFC9C7CF),
+            background = Color(0xFF2A292F),
+            onBackground = text,
+            surface = Color(0xFF2A292F),
+            onSurface = text,
+            surfaceVariant = Color(0xFF3A3841),
+            onSurfaceVariant = Color(0xFFB0ADB9),
+            surfaceContainerLowest = Color(0xFF1C1B21),
+            surfaceContainerLow = Color(0xFF211F26),
+            surfaceContainer = Color(0xFF201E25),
+            surfaceContainerHigh = Color(0xFF1E1D23),
+            surfaceContainerHighest = Color(0xFF1E1D23),
+            outline = Color(0xFF77727F),
+            outlineVariant = Color(0xFF45424D)
+        )
+    } else {
+        val text = Color(0xFF141318)
+        lightColorScheme(
+            primary = if (colorful) Color(0xFF6A589C) else oil,
+            onPrimary = Color.White,
+            primaryContainer = if (colorful) Color(0xFFE6DEF8) else Color(0xFFE4E3E8),
+            onPrimaryContainer = text,
+            secondary = if (colorful) Color(0xFF6A589C) else oil,
+            onSecondary = Color.White,
+            secondaryContainer = if (colorful) Color(0xFFEFE9FB) else Color(0xFFEBEAEE),
+            onSecondaryContainer = text,
+            tertiary = if (colorful) Color(0xFF2F7D83) else Color(0xFF3A3840),
+            background = Color.White,
+            onBackground = text,
+            surface = Color.White,
+            onSurface = text,
+            surfaceVariant = Color(0xFFEDECF0),
+            onSurfaceVariant = Color(0xFF55535C),
+            surfaceContainerLowest = Color.White,
+            surfaceContainerLow = Color(0xFFF6F6F8),
+            surfaceContainer = Color(0xFFF4F3F6),
+            surfaceContainerHigh = Color(0xFFF1F0F4),
+            surfaceContainerHighest = Color(0xFFF1F0F4),
+            outline = Color(0xFF8A8791),
+            outlineVariant = Color(0xFFD8D6DD)
+        )
+    }
 
 /** Крупные «текучие» скругления нефтяного стиля. */
 private val inkShapes = Shapes(
@@ -124,7 +156,7 @@ fun DeviceBaseTheme(settings: AppSettings, content: @Composable () -> Unit) {
     // На часах всегда тёмная тема: AMOLED и читаемость.
     // На часах нефтяной стиль не включается: там важнее скорость и батарея.
     val ink = settings.uiStyle == UiStyle.INK && !LocalContext.current.isWatch()
-    val dark = ink || LocalContext.current.isWatch() || when (settings.theme) {
+    val dark = LocalContext.current.isWatch() || when (settings.theme) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
@@ -135,12 +167,14 @@ fun DeviceBaseTheme(settings: AppSettings, content: @Composable () -> Unit) {
     SideEffect {
         (context as? Activity)?.window?.let { window ->
             val bars = WindowCompat.getInsetsController(window, view)
-            bars.isAppearanceLightStatusBars = !dark
+            // В ink machine под строкой состояния всегда чёрная нефть.
+            bars.isAppearanceLightStatusBars = !dark && !ink
             bars.isAppearanceLightNavigationBars = !dark
         }
     }
+    val palette = inkPalette(dark, settings.inkColorful)
     val scheme = if (ink) {
-        inkScheme
+        inkScheme(dark, settings.inkColorful, palette.oil)
     } else if (settings.dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
     } else {
@@ -150,7 +184,8 @@ fun DeviceBaseTheme(settings: AppSettings, content: @Composable () -> Unit) {
         LocalPad provides (if (settings.lightMode) 10.dp else if (settings.compact) 12.dp else 16.dp),
         // На часах анимации переходов выключены ради плавности и батареи.
         LocalAnimations provides (settings.animations && !settings.lightMode && !context.isWatch()),
-        LocalInk provides ink
+        LocalInk provides ink,
+        LocalInkPalette provides palette
     ) {
         MaterialTheme(colorScheme = scheme, shapes = if (ink) inkShapes else MaterialTheme.shapes, content = content)
     }

@@ -1,5 +1,7 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.InkTree
+import com.devicebase.ui.ink.OnOil
 import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.ink.inkHeader
 import com.devicebase.ui.AppLazyColumn
@@ -179,7 +181,18 @@ fun ChipDetailScreen(vm: MainViewModel, nav: NavHostController, name: String) {
         } else {
             AppLazyColumn(Modifier.fillMaxSize()) {
                 item {
-                    Card(
+                    if (LocalInk.current) {
+                        InkTree(chip.name) {
+                            node { Text(if (chip.year > 0) "${chip.vendor} · ${chip.year}" else chip.vendor) }
+                            node { Text(if (chip.nm > 0) "Техпроцесс: ${chip.nm} нм" else "Техпроцесс: нет данных") }
+                            node { Text(if (chip.cores > 0) "Ядер CPU: ${chip.cores}" else "Ядер CPU: нет данных") }
+                            chip.note?.let { node { Text(it) } }
+                            node { Text("CPU: ${chip.cpu}") }
+                            node { Text("GPU: ${chip.gpu}") }
+                            node { Text(if (chip.classIndex > 0) "Индекс класса: ${chip.classIndex}/100" else "Индекс класса: нет данных") }
+                            node { Text("NPU, модем, бенчмарки: Нет данных") }
+                        }
+                    } else Card(
                         Modifier.fillMaxWidth().padding(pad),
                         shape = RoundedCornerShape(24.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
@@ -239,10 +252,12 @@ fun LibraryScreen(vm: MainViewModel, nav: NavHostController) {
     val savedDevices by savedDeviceFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Row(Modifier.fillMaxWidth().inkHeader(underStatusBar = true).padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Моё", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            if (!LocalInk.current) IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
-            else Spacer(Modifier.height(48.dp))
+        OnOil {
+            Row(Modifier.fillMaxWidth().inkHeader(underStatusBar = true).padding(start = pad, end = 4.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Моё", Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                if (!LocalInk.current) IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
+                else Spacer(Modifier.height(48.dp))
+            }
         }
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = pad) {
             tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }

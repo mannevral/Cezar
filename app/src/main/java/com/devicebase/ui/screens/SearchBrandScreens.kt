@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.AppLazyColumn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -104,6 +105,7 @@ fun SearchScreen(vm: MainViewModel, nav: NavHostController) {
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (LocalInk.current) InkTitle("Поиск")
         Row(Modifier.padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Назад") }
             OutlinedTextField(

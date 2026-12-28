@@ -1,5 +1,7 @@
 package com.devicebase.ui.ink
 
+import androidx.compose.animation.core.LinearEasing
+import kotlinx.coroutines.delay
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -81,9 +83,23 @@ data class InkMenuItem(val route: String, val label: String, val icon: ImageVect
 fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Unit) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     var onLeft by rememberSaveable { mutableStateOf(false) }
-    var yFraction by rememberSaveable { mutableStateOf(0.86f) }
+    var yFraction by rememberSaveable { mutableStateOf(1f) }
     val animated = LocalAnimations.current
     val phase = rememberWavePhase(3200)
+    // Волны раскрытого меню идут медленнее, чем дышит кнопка.
+    val panelPhase = rememberWavePhase(4100)
+    val palette = LocalInkPalette.current
+    val panelDrop = remember { Animatable(0f) }
+    LaunchedEffect(expanded, animated) {
+        panelDrop.snapTo(0f)
+        if (!expanded || !animated) return@LaunchedEffect
+        delay(1400)
+        while (true) {
+            panelDrop.animateTo(1f, tween(1700, easing = LinearEasing))
+            panelDrop.snapTo(0f)
+            delay(2600)
+        }
+    }
     val scope = rememberCoroutineScope()
     val progress = remember { Animatable(if (expanded) 1f else 0f) }
     val jiggle = remember { Animatable(0f) }
@@ -118,7 +134,8 @@ fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Un
         val minX = margin + radius
         val maxX = (width - margin - radius).coerceAtLeast(minX)
         val minY = statusTop + margin + radius
-        val maxY = (height - navBottom - margin - radius).coerceAtLeast(minY)
+        // Кнопка стоит почти впритык к низу.
+        val maxY = (height - navBottom - with(density) { 6.dp.toPx() } - radius).coerceAtLeast(minY)
 
         fun rest() = Offset(if (onLeft) minX else maxX, minY + (maxY - minY) * yFraction)
         val position = remember(width, height) { Animatable(rest(), Offset.VectorConverter) }
@@ -131,8 +148,10 @@ fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Un
         val anchor = position.value
         val panelLeft = (if (onLeft) anchor.x - radius else anchor.x + radius - panelWidth)
             .coerceIn(margin, (width - margin - panelWidth).coerceAtLeast(margin))
+        // Под списком оставлено место, чтобы капле было куда падать.
+        val dripRoom = with(density) { 54.dp.toPx() }
         val panelTop = (anchor.y + radius - panelHeight)
-            .coerceIn(statusTop + margin, (height - navBottom - margin - panelHeight).coerceAtLeast(statusTop + margin))
+            .coerceIn(statusTop + margin, (height - dripRoom - panelHeight).coerceAtLeast(statusTop + margin))
 
         val p = progress.value
         if (expanded || p > 0.01f) {
@@ -151,8 +170,8 @@ fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Un
             val direction = if (speed > 1f) atan2(velocity.y, velocity.x) else 0f
             if (p <= 0.01f) {
                 val path = blobPath(pos, radius, phase.value, 0.035f + jiggle.value * 0.1f, stretch, direction)
-                drawOil(path, pos, radius, phase.value)
-                drawBurger(pos, 0f)
+                drawOil(path, pos, radius, phase.value, palette)
+                drawBurger(pos, 0f, palette.onOil)
             } else {
                 val q = p.coerceIn(0f, 1.15f)
                 val left = mix(pos.x - radius, panelLeft, q)
@@ -161,8 +180,12 @@ fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Un
                 val h = mix(radius * 2, panelHeight, q)
                 val corner = mix(radius, 34.dp.toPx(), q.coerceAtMost(1f))
                 val amplitude = 2.5.dp.toPx() + jiggle.value * 9.dp.toPx()
-                val path = wavyRect(left, top, w, h, corner, amplitude, phase.value)
-                drawOil(path, Offset(left + w / 2, top + h / 2), maxOf(w, h) / 2, phase.value)
+                val path = wavyRect(left, top, w, h, corner, amplitude, panelPhase.value)
+                drawOil(path, Offset(left + w / 2, top + h / 2), maxOf(w, h) / 2, panelPhase.value, palette)
+                val t = panelDrop.value
+                if (expanded && t > 0f) {
+                    drawInkDrop(Offset(left + 30.dp.toPx(), top + h - 2.dp.toPx()), t, 26.dp.toPx(), palette)
+                }
             }
         }
 
@@ -183,7 +206,7 @@ fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Un
                             .graphicsLayer { translationY = (1f - appear) * 24f }
                             .alpha(appear)
                             .clip(RoundedCornerShape(22.dp))
-                            .background(if (selected) InkColors.Accent.copy(alpha = 0.24f) else Color.Transparent)
+                            .background(if (selected) palette.accent.copy(alpha = if (palette.colorful) 0.24f else 0.16f) else Color.Transparent)
                             .clickable(enabled = expanded) {
                                 expanded = false
                                 onSelect(item.route)
@@ -191,7 +214,7 @@ fun InkMenu(items: List<InkMenuItem>, current: String?, onSelect: (String) -> Un
                             .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val tint = if (selected) InkColors.AccentSoft else InkColors.Text
+                        val tint = if (selected) palette.accentSoft else palette.onOil
                         Icon(item.icon, null, tint = tint)
                         Spacer(Modifier.width(14.dp))
                         Text(
@@ -298,7 +321,7 @@ private fun wavyRect(left: Float, top: Float, w: Float, h: Float, corner: Float,
     val arc = (PI / 2).toFloat() * r
     val total = 2 * sx + 2 * sy + 4 * arc
     // Целое число волн по периметру, чтобы на стыке не было излома.
-    val waves = (total / 260f).roundToInt().coerceAtLeast(3)
+    val waves = (total / 320f).roundToInt().coerceAtLeast(3)
     val path = Path()
     val steps = 140
     for (i in 0 until steps) {
@@ -331,18 +354,19 @@ private fun wavyRect(left: Float, top: Float, w: Float, h: Float, corner: Float,
     return path
 }
 
-/** Тело капли, радужный ободок «нефтяной плёнки» и блик. */
-private fun DrawScope.drawOil(path: Path, center: Offset, radius: Float, phase: Float) {
-    drawPath(path, InkColors.Oil)
+/** Тело капли. Радужный ободок и блик — только в режиме «Цветная нефть». */
+private fun DrawScope.drawOil(path: Path, center: Offset, radius: Float, phase: Float, palette: InkPalette) {
+    drawPath(path, palette.oil)
+    if (!palette.colorful) return
     val shift = Offset(cos(phase) * radius, sin(phase) * radius)
     drawPath(
         path,
         Brush.linearGradient(
             listOf(
-                InkColors.Accent,
-                InkColors.Teal.copy(alpha = 0.5f),
-                InkColors.Pink,
-                lerp(InkColors.Accent, Color.White, 0.3f).copy(alpha = 0.35f)
+                palette.accent,
+                InkTeal.copy(alpha = 0.5f),
+                InkPink,
+                lerp(palette.accent, Color.White, 0.3f).copy(alpha = 0.35f)
             ),
             start = center - shift,
             end = center + shift
@@ -352,7 +376,7 @@ private fun DrawScope.drawOil(path: Path, center: Offset, radius: Float, phase: 
     drawPath(
         path,
         Brush.radialGradient(
-            listOf(InkColors.Accent.copy(alpha = 0.22f), Color.Transparent),
+            listOf(palette.accent.copy(alpha = 0.22f), Color.Transparent),
             center = center + Offset(-radius * 0.45f, -radius * 0.55f),
             radius = radius.coerceAtLeast(1f)
         )
@@ -360,12 +384,12 @@ private fun DrawScope.drawOil(path: Path, center: Offset, radius: Float, phase: 
 }
 
 /** Три полоски меню. */
-private fun DrawScope.drawBurger(c: Offset, tilt: Float) {
+private fun DrawScope.drawBurger(c: Offset, tilt: Float, color: Color) {
     val half = 11.dp.toPx()
     for (i in -1..1) {
         val y = c.y + i * 7.dp.toPx()
         drawLine(
-            InkColors.Text,
+            color,
             Offset(c.x - half, y + tilt), Offset(c.x + half, y - tilt),
             strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round
         )

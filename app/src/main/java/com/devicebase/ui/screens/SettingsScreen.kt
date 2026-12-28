@@ -1,5 +1,8 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.InkTree
+import com.devicebase.ui.ink.InkTreeScope
+import com.devicebase.ui.ink.LocalInk
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.material.icons.filled.Code
@@ -63,6 +66,17 @@ import com.devicebase.ui.openTelegram
 
 private const val MARGYT_URL = "https://git.narez.xyz/narezany/MargyT"
 
+/** Группа настроек: в ink machine — дерево из капель, в material — обычный список. */
+@Composable
+private fun SettingsGroup(title: String, content: InkTreeScope.() -> Unit) {
+    if (LocalInk.current) {
+        InkTree(title, content = content)
+    } else {
+        Group(title)
+        InkTreeScope().apply(content).nodes.forEach { it() }
+    }
+}
+
 @Composable
 private fun Group(title: String) {
     Text(
@@ -105,146 +119,193 @@ fun SettingsScreen(vm: MainViewModel, nav: NavHostController) {
             val watch = rememberIsWatch()
             val ink = s.uiStyle == UiStyle.INK && !watch
             if (!watch) {
-                Group("Интерфейс")
-                Column(Modifier.padding(horizontal = pad)) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        UiStyle.values().forEachIndexed { i, style ->
-                            SegmentedButton(
-                                selected = s.uiStyle == style,
-                                onClick = { vm.setUiStyle(style) },
-                                shape = SegmentedButtonDefaults.itemShape(i, UiStyle.values().size),
-                                label = { Text(style.label) }
-                            )
-                        }
-                    }
-                }
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            "Дизайн «ink machine» придуман и разработан Нарезанным в тик-ток моде «margyT».",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    },
-                    trailingContent = {
-                        IconButton(onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MARGYT_URL))) }
-                        }) { Icon(Icons.Filled.Code, "Исходники MargyT") }
-                    }
-                )
-            }
-            if (!ink) {
-            Group("Внешний вид")
-            Column(Modifier.padding(horizontal = pad)) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    ThemeMode.values().forEachIndexed { i, mode ->
-                        SegmentedButton(
-                            selected = s.theme == mode,
-                            onClick = { vm.setTheme(mode) },
-                            shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.values().size),
-                            label = { Text(mode.label) }
-                        )
-                    }
-                }
-            }
-            val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-            SwitchItem(
-                "Динамические цвета (Material You)",
-                if (dynamicSupported) "Цвета берутся из обоев" else "Нужен Android 12 или новее",
-                checked = s.dynamicColor && dynamicSupported, enabled = dynamicSupported
-            ) { vm.setDynamicColor(it) }
-            ListItem(
-                headlineContent = { Text("Акцентный цвет") },
-                supportingContent = {
-                    Column {
-                        if (s.dynamicColor && dynamicSupported) Text("Применяется, когда динамические цвета выключены")
-                        Spacer(Modifier.height(8.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Accents.forEachIndexed { i, (name, color) ->
-                                Box(
-                                    Modifier.size(40.dp).clip(CircleShape).background(color).clickable { vm.setAccent(i) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (s.accentIndex == i) Icon(Icons.Filled.Check, name, tint = androidx.compose.ui.graphics.Color.White)
-                                }
+            SettingsGroup("Интерфейс") {
+                node {
+                    Column(Modifier.padding(horizontal = pad)) {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            UiStyle.values().forEachIndexed { i, style ->
+                                SegmentedButton(
+                                    selected = s.uiStyle == style,
+                                    onClick = { vm.setUiStyle(style) },
+                                    shape = SegmentedButtonDefaults.itemShape(i, UiStyle.values().size),
+                                    label = { Text(style.label) }
+                                )
                             }
                         }
                     }
                 }
-            )
-            }
-            SwitchItem("Компактный интерфейс", "Меньше отступов", s.compact) { vm.setCompact(it) }
-            SwitchItem("Анимации интерфейса", "Переходы и раскрытие блоков", s.animations) { vm.setAnimations(it) }
-            SwitchItem("Лёгкий режим", "Отключает переходы и уменьшает отступы интерфейса на слабых устройствах", s.lightMode) { vm.setLightMode(it) }
-
-            Group("Единицы измерения")
-            SwitchItem("Имперские единицы", "Дюймы и унции вместо миллиметров и граммов", s.imperial) { vm.setImperial(it) }
-
-            Group("Данные каталога")
-            ListItem(
-                headlineContent = { Text("Устройств в базе: ${deviceCount}") },
-                supportingContent = { Text("Встроенный каталог работает без интернета. Данные могут содержать неточности — сверяйтесь с сайтами производителей.") }
-            )
-            ListItem(
-                headlineContent = { Text("Последнее обновление с сервера") },
-                supportingContent = {
-                    Text(
-                        if (s.lastSync == 0L) "ещё не обновлялось"
-                        else java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(s.lastSync))
+                node {
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                "Дизайн «ink machine» придуман и разработан Нарезанным в тик-ток моде «margyT».",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        trailingContent = {
+                            IconButton(onClick = {
+                                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(MARGYT_URL))) }
+                            }) { Icon(Icons.Filled.Code, "Исходники MargyT") }
+                        }
                     )
                 }
-            )
-            Column(Modifier.padding(horizontal = pad)) {
-                OutlinedTextField(
-                    value = urlText, onValueChange = { urlText = it },
-                    label = { Text("Адрес JSON-каталога (необязательно)") },
-                    placeholder = { Text("https://example.com/catalog.json") },
-                    singleLine = true, modifier = Modifier.fillMaxWidth()
-                )
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { vm.setRemoteUrl(urlText) }) { Text("Сохранить адрес") }
-                    Button(onClick = {
-                        vm.setRemoteUrl(urlText)
-                        vm.sync()
-                    }) { Text("Обновить сейчас") }
+                if (ink) node {
+                    SwitchItem("Цветная нефть", "Радужный ободок у меню и лавандовая палитра. Выключено — всё чёрное.", s.inkColorful) { vm.setInkColorful(it) }
                 }
             }
-            if (!watch) SwitchItem("Автоматическая синхронизация", "При запуске и раз в 12 часов в фоне, если задан адрес каталога", s.autoSync) { vm.setAutoSync(it) }
-            ListItem(
-                headlineContent = { Text("Импорт каталога из JSON") },
-                supportingContent = { Text("Формат такой же, как у файла assets/catalog.json") },
-                modifier = Modifier.clickable { importCatalog.launch(arrayOf("*/*")) }
-            )
-
-            Group("Ваши данные")
-            ListItem(
-                headlineContent = { Text("Резервная копия: сохранить в файл") },
-                supportingContent = { Text("Избранное, заметки, списки и сохранённые сравнения") },
-                modifier = Modifier.clickable { exportBackup.launch("devicebase-backup.json") }
-            )
-            ListItem(
-                headlineContent = { Text("Резервная копия: восстановить из файла") },
-                modifier = Modifier.clickable { importBackup.launch(arrayOf("*/*")) }
-            )
-            ListItem(
-                headlineContent = { Text("Очистить историю просмотров и поиска") },
-                modifier = Modifier.clickable { vm.clearHistory() }
-            )
-
-            Group("О приложении")
-            ListItem(
-                headlineContent = { Text(Brand.APP_NAME) },
-                supportingContent = { Text("Версия ${Brand.VERSION} · разработчик ${Brand.DEVELOPER}") },
-                modifier = Modifier.clickable { nav.navigate(Routes.ABOUT) }
-            )
-            ListItem(
-                headlineContent = { Text("Telegram-канал ${Brand.DEVELOPER}") },
-                supportingContent = { Text("t.me/${Brand.TELEGRAM_HANDLE}") },
-                modifier = Modifier.clickable { openTelegram(context) }
-            )
-            ListItem(
-                headlineContent = { Text("Лицензии") },
-                modifier = Modifier.clickable { showLicenses = true }
-            )
+            }
+            SettingsGroup("Внешний вид") {
+                node {
+                Column(Modifier.padding(horizontal = pad)) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        ThemeMode.values().forEachIndexed { i, mode ->
+                            SegmentedButton(
+                                selected = s.theme == mode,
+                                onClick = { vm.setTheme(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(i, ThemeMode.values().size),
+                                label = { Text(mode.label) }
+                            )
+                        }
+                    }
+                }
+                }
+            val dynamicSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+            if (!ink) {
+                node {
+                SwitchItem(
+                    "Динамические цвета (Material You)",
+                    if (dynamicSupported) "Цвета берутся из обоев" else "Нужен Android 12 или новее",
+                    checked = s.dynamicColor && dynamicSupported, enabled = dynamicSupported
+                ) { vm.setDynamicColor(it) }
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Акцентный цвет") },
+                    supportingContent = {
+                        Column {
+                            if (s.dynamicColor && dynamicSupported) Text("Применяется, когда динамические цвета выключены")
+                            Spacer(Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Accents.forEachIndexed { i, (name, color) ->
+                                    Box(
+                                        Modifier.size(40.dp).clip(CircleShape).background(color).clickable { vm.setAccent(i) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (s.accentIndex == i) Icon(Icons.Filled.Check, name, tint = androidx.compose.ui.graphics.Color.White)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                )
+                }
+            }
+            }
+            SettingsGroup("Поведение") {
+                node {
+                SwitchItem("Компактный интерфейс", "Меньше отступов", s.compact) { vm.setCompact(it) }
+                }
+                node {
+                SwitchItem("Анимации интерфейса", "Переходы и раскрытие блоков", s.animations) { vm.setAnimations(it) }
+                }
+                node {
+                SwitchItem("Лёгкий режим", "Отключает переходы и уменьшает отступы интерфейса на слабых устройствах", s.lightMode) { vm.setLightMode(it) }
+                }
+            }
+            SettingsGroup("Единицы измерения") {
+                node {
+                SwitchItem("Имперские единицы", "Дюймы и унции вместо миллиметров и граммов", s.imperial) { vm.setImperial(it) }
+                }
+            }
+            SettingsGroup("Данные каталога") {
+                node {
+                ListItem(
+                    headlineContent = { Text("Устройств в базе: ${deviceCount}") },
+                    supportingContent = { Text("Встроенный каталог работает без интернета. Данные могут содержать неточности — сверяйтесь с сайтами производителей.") }
+                )
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Последнее обновление с сервера") },
+                    supportingContent = {
+                        Text(
+                            if (s.lastSync == 0L) "ещё не обновлялось"
+                            else java.text.SimpleDateFormat("dd.MM.yyyy HH:mm", java.util.Locale.getDefault()).format(java.util.Date(s.lastSync))
+                        )
+                    }
+                )
+                }
+                node {
+                Column(Modifier.padding(horizontal = pad)) {
+                    OutlinedTextField(
+                        value = urlText, onValueChange = { urlText = it },
+                        label = { Text("Адрес JSON-каталога (необязательно)") },
+                        placeholder = { Text("https://example.com/catalog.json") },
+                        singleLine = true, modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { vm.setRemoteUrl(urlText) }) { Text("Сохранить адрес") }
+                        Button(onClick = {
+                            vm.setRemoteUrl(urlText)
+                            vm.sync()
+                        }) { Text("Обновить сейчас") }
+                    }
+                }
+                }
+                node {
+                if (!watch) SwitchItem("Автоматическая синхронизация", "При запуске и раз в 12 часов в фоне, если задан адрес каталога", s.autoSync) { vm.setAutoSync(it) }
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Импорт каталога из JSON") },
+                    supportingContent = { Text("Формат такой же, как у файла assets/catalog.json") },
+                    modifier = Modifier.clickable { importCatalog.launch(arrayOf("*/*")) }
+                )
+                }
+            }
+            SettingsGroup("Ваши данные") {
+                node {
+                ListItem(
+                    headlineContent = { Text("Резервная копия: сохранить в файл") },
+                    supportingContent = { Text("Избранное, заметки, списки и сохранённые сравнения") },
+                    modifier = Modifier.clickable { exportBackup.launch("devicebase-backup.json") }
+                )
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Резервная копия: восстановить из файла") },
+                    modifier = Modifier.clickable { importBackup.launch(arrayOf("*/*")) }
+                )
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Очистить историю просмотров и поиска") },
+                    modifier = Modifier.clickable { vm.clearHistory() }
+                )
+                }
+            }
+            SettingsGroup("О приложении") {
+                node {
+                ListItem(
+                    headlineContent = { Text(Brand.APP_NAME) },
+                    supportingContent = { Text("Версия ${Brand.VERSION} · разработчик ${Brand.DEVELOPER}") },
+                    modifier = Modifier.clickable { nav.navigate(Routes.ABOUT) }
+                )
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Telegram-канал ${Brand.DEVELOPER}") },
+                    supportingContent = { Text("t.me/${Brand.TELEGRAM_HANDLE}") },
+                    modifier = Modifier.clickable { openTelegram(context) }
+                )
+                }
+                node {
+                ListItem(
+                    headlineContent = { Text("Лицензии") },
+                    modifier = Modifier.clickable { showLicenses = true }
+                )
+                }
+            }
             Spacer(Modifier.height(32.dp))
         }
     }

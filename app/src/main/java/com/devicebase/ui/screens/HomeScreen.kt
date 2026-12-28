@@ -1,5 +1,6 @@
 package com.devicebase.ui.screens
 
+import com.devicebase.ui.ink.OnOil
 import com.devicebase.ui.ink.LocalInk
 import com.devicebase.ui.ink.inkHeader
 import com.devicebase.ui.rememberIsWatch
@@ -84,22 +85,24 @@ fun HomeScreen(vm: MainViewModel, nav: NavHostController) {
     val context = LocalContext.current
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().inkHeader(underStatusBar = false).statusBarsPadding().padding(start = pad, end = 4.dp, top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            BrandMark(size = 40.dp, textSize = 22.sp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    Brand.APP_NAME,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clickable { openTelegram(context) }
-                )
+        OnOil {
+            Row(
+                Modifier.fillMaxWidth().inkHeader(underStatusBar = false).statusBarsPadding().padding(start = pad, end = 4.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BrandMark(size = 40.dp, textSize = 22.sp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        Brand.APP_NAME,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { openTelegram(context) }
+                    )
+                }
+                // В ink machine настройки открываются из капли-меню.
+                if (!LocalInk.current) IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
             }
-            // В ink machine настройки открываются из капли-меню.
-            if (!LocalInk.current) IconButton(onClick = { nav.navigate(Routes.SETTINGS) }) { Icon(Icons.Filled.Settings, "Настройки") }
         }
 
         when (val s = status) {
