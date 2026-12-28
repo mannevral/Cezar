@@ -24,6 +24,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import kotlinx.coroutines.channels.Channel
+import kotlin.math.abs
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
@@ -54,6 +60,56 @@ import kotlin.random.Random
 
 /** Включён ли нефтяной интерфейс. */
 val LocalInk = compositionLocalOf { false }
+
+/**
+ * Раскачивание струй при прокрутке: список толкает пружину, она отклоняется
+ * влево-вправо и, качаясь, успокаивается. [value] — от -1 до 1.
+ */
+class InkSway {
+    var value by mutableFloatStateOf(0f)
+        private set
+    private var velocity = 0f
+    private val kicks = Channel<Unit>(Channel.CONFLATED)
+
+    fun push(dy: Float) {
+        if (dy == 0f) return
+        velocity = (velocity + dy * 0.06f).coerceIn(-14f, 14f)
+        kicks.trySend(Unit)
+    }
+
+    suspend fun run() {
+        for (kick in kicks) {
+            var last = withFrameNanos { it }
+            do {
+                withFrameNanos { now ->
+                    val dt = ((now - last) / 1e9f).coerceIn(0f, 1f / 30f)
+                    last = now
+                    velocity += (-160f * value - 4.5f * velocity) * dt
+                    value = (value + velocity * dt).coerceIn(-1f, 1f)
+                }
+            } while (abs(value) > 0.01f || abs(velocity) > 0.05f)
+            value = 0f
+            velocity = 0f
+        }
+    }
+}
+
+val LocalInkSway = compositionLocalOf<InkSway?> { null }
+
+/** Слушает прокрутку всех списков внутри, ничего у них не забирая. */
+fun Modifier.trackInkSway(sway: InkSway): Modifier = composed {
+    if (!LocalInk.current || !LocalAnimations.current) return@composed this
+    LaunchedEffect(sway) { sway.run() }
+    val connection = remember(sway) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                sway.push(consumed.y)
+                return Offset.Zero
+            }
+        }
+    }
+    nestedScroll(connection)
+}
 
 /** Где сейчас палец: волна шапки вытягивается бугром в его сторону. */
 class InkTouch {

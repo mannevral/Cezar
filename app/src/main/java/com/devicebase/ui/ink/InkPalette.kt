@@ -25,7 +25,7 @@ val InkPink = Color(0xFFC995B4)
 fun inkPalette(dark: Boolean, colorful: Boolean): InkPalette {
     val oil = if (dark) Color(0xFF151419) else Color(0xFF161519)
     val white = Color(0xFFF4F2F8)
-    val card = if (dark) Color(0xFF37363E) else Color(0xFFEDEBF1)
+    val card = if (dark) Color(0xFF2E2D34) else Color(0xFFEDEBF1)
     return if (colorful) InkPalette(oil, white, Lavender, Color(0xFFCBBFE6), Lavender, card, true)
     else InkPalette(oil, white, white, white, Color(0xFF8C8A94), card, false)
 }

@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import com.devicebase.ui.LocalAnimations
@@ -78,6 +79,7 @@ fun InkTree(
 private val StemX = 40.dp
 private val StemHalf = 8.dp
 private val AvatarY = 32.dp
+private val SwayMax = 10.dp
 
 /** Верх ветки: подложка с вырезом, капля-нефть, волнистая «аватарка» и заголовок. */
 @Composable
@@ -166,22 +168,18 @@ private fun DrawScope.drawTreeHead(palette: InkPalette) {
 @Composable
 fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val palette = LocalInkPalette.current
+    val sway = LocalInkSway.current
     // Базовая линия первой строки пункта — по ней ставим каплю.
     var baseline by remember { mutableFloatStateOf(-1f) }
     Box(
         modifier.fillMaxWidth()
             .drawBehind {
                 drawRect(palette.card, size = size.copy(height = size.height + 1f))
-                val half = StemHalf.toPx()
-                drawRect(
-                    palette.oil, Offset(StemX.toPx() - half, 0f),
-                    size.copy(width = half * 2, height = size.height + 1f)
-                )
                 // Середина строки чуть выше базовой линии.
                 val line = if (baseline >= 0f) baseline - 5.dp.toPx() else 10.dp.toPx()
-                drawStemDrop(palette, 8.dp.toPx() + line)
+                drawStem(palette, 8.dp.toPx() + line, (sway?.value ?: 0f) * SwayMax.toPx())
             }
-            .padding(start = 56.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+            .padding(start = 64.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 val first = placeable[FirstBaseline]
@@ -199,30 +197,56 @@ fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
     }
 }
 
-/** Маленькая капля на струе: плавно расширяется и снова сужается в полоску. */
-private fun DrawScope.drawStemDrop(palette: InkPalette, cy: Float) {
+/**
+ * Струя пункта: на уровне заголовка расширяется в маленькую каплю. При прокрутке капля
+ * уходит в сторону на [shift], а струя плавно тянется за ней; на краях пункта она всегда по центру.
+ */
+private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) {
     val x = StemX.toPx()
     val half = StemHalf.toPx()
-    val r = 15.dp.toPx()
-    // В низких пунктах хвосты короче, чтобы каплю не обрезал соседний пункт.
-    val tail = minOf(26.dp.toPx(), cy, size.height - cy).coerceAtLeast(r)
-    val k = tail * 0.55f
-    val drop = Path().apply {
-        moveTo(x - half, cy - tail)
-        cubicTo(x - half, cy - k, x - r, cy - k, x - r, cy)
-        cubicTo(x - r, cy + k, x - half, cy + k, x - half, cy + tail)
-        lineTo(x + half, cy + tail)
-        cubicTo(x + half, cy + k, x + r, cy + k, x + r, cy)
-        cubicTo(x + r, cy - k, x + half, cy - k, x + half, cy - tail)
+    val extra = 15.dp.toPx() - half
+    val h = size.height
+    val cy = dropY.coerceIn(1f, (h - 1f).coerceAtLeast(1f))
+    val tail = minOf(24.dp.toPx(), cy, h - cy).coerceAtLeast(12.dp.toPx())
+    val step = 3.dp.toPx()
+    val quarter = (PI / 2).toFloat()
+
+    fun center(y: Float): Float {
+        val k = if (y <= cy) sin(quarter * (y / cy).coerceIn(0f, 1f))
+        else cos(quarter * ((y - cy) / (h - cy).coerceAtLeast(1f)).coerceIn(0f, 1f))
+        return x + shift * k * k
+    }
+    fun width(y: Float): Float {
+        val d = abs(y - cy) / tail
+        if (d >= 1f) return half
+        val k = cos(quarter * d)
+        return half + extra * k * k
+    }
+
+    val ys = ArrayList<Float>()
+    var y = 0f
+    while (y < h) {
+        ys.add(y)
+        y += step
+    }
+    ys.add(h)
+    val path = Path().apply {
+        moveTo(x - half, -1f)
+        ys.forEach { lineTo(center(it) - width(it), it) }
+        lineTo(x - half, h + 1f)
+        lineTo(x + half, h + 1f)
+        ys.asReversed().forEach { lineTo(center(it) + width(it), it) }
+        lineTo(x + half, -1f)
         close()
     }
-    drawPath(drop, palette.oil)
+    drawPath(path, palette.oil)
 }
 
 /** Низ ветки: струя заканчивается каплей со стрелкой. */
 @Composable
 fun InkTreeEnd(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalInkPalette.current
+    val sway = LocalInkSway.current
     Box(
         modifier.fillMaxWidth().height(76.dp)
             .drawBehind {
@@ -244,12 +268,14 @@ fun InkTreeEnd(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifie
                 val half = StemHalf.toPx()
                 val r = d(22)
                 val cy = h - d(32)
+                // Капля качается, а верх струи остаётся на месте.
+                val xs = x + (sway?.value ?: 0f) * SwayMax.toPx() * 0.6f
                 val drop = Path().apply {
                     moveTo(x - half, -1f)
-                    cubicTo(x - half, cy - r - d(2), x - r, cy - r * 0.7f, x - r, cy)
-                    cubicTo(x - r, cy + r * 0.55f, x - r * 0.55f, cy + r, x, cy + r)
-                    cubicTo(x + r * 0.55f, cy + r, x + r, cy + r * 0.55f, x + r, cy)
-                    cubicTo(x + r, cy - r * 0.7f, x + half, cy - r - d(2), x + half, -1f)
+                    cubicTo(x - half, cy - r - d(2), xs - r, cy - r * 0.7f, xs - r, cy)
+                    cubicTo(xs - r, cy + r * 0.55f, xs - r * 0.55f, cy + r, xs, cy + r)
+                    cubicTo(xs + r * 0.55f, cy + r, xs + r, cy + r * 0.55f, xs + r, cy)
+                    cubicTo(xs + r, cy - r * 0.7f, x + half, cy - r - d(2), x + half, -1f)
                     close()
                 }
                 drawPath(drop, palette.oil)
@@ -257,9 +283,9 @@ fun InkTreeEnd(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifie
                 val tip = if (open) cy - d(4) else cy + d(4)
                 val ends = if (open) cy + d(4) else cy - d(4)
                 val chevron = Path().apply {
-                    moveTo(x - d(8), ends)
-                    lineTo(x, tip)
-                    lineTo(x + d(8), ends)
+                    moveTo(xs - d(8), ends)
+                    lineTo(xs, tip)
+                    lineTo(xs + d(8), ends)
                 }
                 drawPath(
                     chevron, if (palette.colorful) palette.accent else palette.glint,
