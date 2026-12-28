@@ -23,6 +23,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -157,10 +162,12 @@ private fun DrawScope.drawTreeHead(palette: InkPalette) {
     drawPath(avatar, palette.accentSoft)
 }
 
-/** Один пункт: подложка и струя нефти слева от содержимого. */
+/** Один пункт: подложка и струя нефти, которая у заголовка пункта расширяется в маленькую каплю. */
 @Composable
 fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val palette = LocalInkPalette.current
+    // Базовая линия первой строки пункта — по ней ставим каплю.
+    var baseline by remember { mutableFloatStateOf(-1f) }
     Box(
         modifier.fillMaxWidth()
             .drawBehind {
@@ -170,8 +177,17 @@ fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
                     palette.oil, Offset(StemX.toPx() - half, 0f),
                     size.copy(width = half * 2, height = size.height + 1f)
                 )
+                // Середина строки чуть выше базовой линии.
+                val line = if (baseline >= 0f) baseline - 5.dp.toPx() else 10.dp.toPx()
+                drawStemDrop(palette, 8.dp.toPx() + line)
             }
             .padding(start = 56.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val first = placeable[FirstBaseline]
+                baseline = if (first == AlignmentLine.Unspecified) -1f else first.toFloat()
+                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+            }
     ) {
         // ListItem и прочие поверхности внутри ветки берут цвет подложки.
         MaterialTheme(
@@ -181,6 +197,26 @@ fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
             content = content
         )
     }
+}
+
+/** Маленькая капля на струе: плавно расширяется и снова сужается в полоску. */
+private fun DrawScope.drawStemDrop(palette: InkPalette, cy: Float) {
+    val x = StemX.toPx()
+    val half = StemHalf.toPx()
+    val r = 15.dp.toPx()
+    // В низких пунктах хвосты короче, чтобы каплю не обрезал соседний пункт.
+    val tail = minOf(26.dp.toPx(), cy, size.height - cy).coerceAtLeast(r)
+    val k = tail * 0.55f
+    val drop = Path().apply {
+        moveTo(x - half, cy - tail)
+        cubicTo(x - half, cy - k, x - r, cy - k, x - r, cy)
+        cubicTo(x - r, cy + k, x - half, cy + k, x - half, cy + tail)
+        lineTo(x + half, cy + tail)
+        cubicTo(x + half, cy + k, x + r, cy + k, x + r, cy)
+        cubicTo(x + r, cy - k, x + half, cy - k, x + half, cy - tail)
+        close()
+    }
+    drawPath(drop, palette.oil)
 }
 
 /** Низ ветки: струя заканчивается каплей со стрелкой. */
