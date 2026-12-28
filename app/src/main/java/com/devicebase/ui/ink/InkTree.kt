@@ -36,11 +36,27 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.unit.sp
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 import com.devicebase.ui.LocalAnimations
 import com.devicebase.ui.LocalPad
+
+/** Фаза волны или -1, когда анимации выключены. Читать только при рисовании. */
+@Composable
+private fun rememberTreeWave(): () -> Float {
+    val wave = LocalInkWave.current
+    val animated = LocalAnimations.current
+    return { if (animated && wave != null) wave.value else -1f }
+}
+
+/** Насколько край струи отходит в сторону на стыке пунктов: (слева, справа). */
+private fun DrawScope.edgeRipple(phase: Float): Pair<Float, Float> {
+    if (phase < 0f) return 0f to 0f
+    val a = Ripple.toPx()
+    return a * sin(-phase) to a * sin(RightShift - phase)
+}
 
 /** Пункты под заголовком-каплей. */
 class InkTreeScope {
@@ -80,7 +96,11 @@ fun InkTree(
 private val StemX = 40.dp
 private val StemHalf = 8.dp
 private val AvatarY = 32.dp
-private val SwayMax = 10.dp
+private val SwayMax = 5.dp
+private val Ripple = 1.6.dp
+private val TwoPiF = (2 * PI).toFloat()
+/** Сдвиг волны правого края относительно левого. */
+private const val RightShift = 2f
 
 /** Верх ветки: подложка с вырезом, капля-нефть, волнистая «аватарка» и заголовок. */
 @Composable
@@ -91,10 +111,11 @@ fun InkTreeTitle(
     onToggle: (() -> Unit)? = null
 ) {
     val palette = LocalInkPalette.current
+    val wave = rememberTreeWave()
     val letter = title.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: ""
     Row(
         modifier.fillMaxWidth()
-            .drawBehind { drawTreeHead(palette) }
+            .drawBehind { drawTreeHead(palette, wave()) }
             .then(if (onToggle != null) Modifier.clickable(onClick = onToggle) else Modifier)
             .heightIn(min = 84.dp),
         verticalAlignment = Alignment.Top
@@ -115,7 +136,7 @@ fun InkTreeTitle(
     }
 }
 
-private fun DrawScope.drawTreeHead(palette: InkPalette) {
+private fun DrawScope.drawTreeHead(palette: InkPalette, phase: Float) {
     fun d(v: Int) = v.dp.toPx()
     val w = size.width
     val h = size.height
@@ -139,13 +160,25 @@ private fun DrawScope.drawTreeHead(palette: InkPalette) {
     drawPath(card, palette.card)
 
     // Большая капля вокруг аватарки и её перетекание в струю.
-    drawCircle(palette.oil, d(30), Offset(x, y))
+    // Капля вокруг аватарки чуть переливается волной.
+    val (edgeL, edgeR) = edgeRipple(phase)
+    val blob = Path()
+    val points = 72
+    for (i in 0..points) {
+        val a = i * TwoPiF / points
+        val r = d(30) + if (phase < 0f) 0f else Ripple.toPx() * sin(a * 3 + phase)
+        val px = x + r * cos(a)
+        val py = y + r * sin(a)
+        if (i == 0) blob.moveTo(px, py) else blob.lineTo(px, py)
+    }
+    blob.close()
+    drawPath(blob, palette.oil)
     val funnel = Path().apply {
         moveTo(x - d(28), y + d(11))
-        cubicTo(x - d(18), y + d(28), x - half, y + d(30), x - half, h - d(6))
-        lineTo(x - half, h + 1f)
-        lineTo(x + half, h + 1f)
-        lineTo(x + half, h - d(6))
+        cubicTo(x - d(18), y + d(28), x - half, y + d(30), x - half - edgeL, h - d(6))
+        lineTo(x - half - edgeL, h + 1f)
+        lineTo(x + half + edgeR, h + 1f)
+        lineTo(x + half + edgeR, h - d(6))
         cubicTo(x + half, y + d(30), x + d(18), y + d(28), x + d(28), y + d(11))
         close()
     }
@@ -170,6 +203,7 @@ private fun DrawScope.drawTreeHead(palette: InkPalette) {
 fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val palette = LocalInkPalette.current
     val sway = LocalInkSway.current
+    val wave = rememberTreeWave()
     // Базовая линия первой строки пункта — по ней ставим каплю.
     var baseline by remember { mutableFloatStateOf(-1f) }
     Box(
@@ -178,7 +212,7 @@ fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
                 drawRect(palette.card, size = size.copy(height = size.height + 1f))
                 // Середина строки чуть выше базовой линии.
                 val line = if (baseline >= 0f) baseline - 5.dp.toPx() else 10.dp.toPx()
-                drawStem(palette, 8.dp.toPx() + line, (sway?.value ?: 0f) * SwayMax.toPx())
+                drawStem(palette, 8.dp.toPx() + line, (sway?.value ?: 0f) * SwayMax.toPx(), wave())
             }
             .padding(start = 64.dp, top = 8.dp, bottom = 8.dp, end = 4.dp)
             .layout { measurable, constraints ->
@@ -202,7 +236,7 @@ fun InkTreeNode(modifier: Modifier = Modifier, content: @Composable () -> Unit) 
  * Струя пункта: на уровне заголовка расширяется в маленькую каплю. При прокрутке капля
  * уходит в сторону на [shift], а струя плавно тянется за ней; на краях пункта она всегда по центру.
  */
-private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) {
+private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float, phase: Float) {
     val x = StemX.toPx()
     val half = StemHalf.toPx()
     // Капля — настоящий круг, а к струе он переходит короткой вогнутой шейкой.
@@ -229,6 +263,12 @@ private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) 
         }
     }
 
+    // Целое число волн на пункт: на стыках края совпадают у любых соседей.
+    val waves = (h / 44.dp.toPx()).roundToInt().coerceAtLeast(1)
+    val amplitude = if (phase < 0f) 0f else Ripple.toPx()
+    fun ripple(y: Float, offset: Float) = amplitude * sin(TwoPiF * waves * y / h - phase + offset)
+    val (edgeL, edgeR) = edgeRipple(phase)
+
     val ys = ArrayList<Float>()
     var y = 0f
     while (y < h) {
@@ -237,12 +277,12 @@ private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) 
     }
     ys.add(h)
     val path = Path().apply {
-        moveTo(x - half, -1f)
-        ys.forEach { lineTo(center(it) - width(it), it) }
-        lineTo(x - half, h + 1f)
-        lineTo(x + half, h + 1f)
-        ys.asReversed().forEach { lineTo(center(it) + width(it), it) }
-        lineTo(x + half, -1f)
+        moveTo(x - half - edgeL, -1f)
+        ys.forEach { lineTo(center(it) - width(it) - ripple(it, 0f), it) }
+        lineTo(x - half - edgeL, h + 1f)
+        lineTo(x + half + edgeR, h + 1f)
+        ys.asReversed().forEach { lineTo(center(it) + width(it) + ripple(it, RightShift), it) }
+        lineTo(x + half + edgeR, -1f)
         close()
     }
     drawPath(path, palette.oil)
@@ -253,6 +293,7 @@ private fun DrawScope.drawStem(palette: InkPalette, dropY: Float, shift: Float) 
 fun InkTreeEnd(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val palette = LocalInkPalette.current
     val sway = LocalInkSway.current
+    val wave = rememberTreeWave()
     Box(
         modifier.fillMaxWidth().height(76.dp)
             .drawBehind {
@@ -272,16 +313,18 @@ fun InkTreeEnd(open: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifie
 
                 val x = StemX.toPx()
                 val half = StemHalf.toPx()
-                val r = d(22)
+                val phase = wave()
+                val (edgeL, edgeR) = edgeRipple(phase)
+                val r = d(22) + if (phase < 0f) 0f else d(1) * sin(phase)
                 val cy = h - d(32)
                 // Капля качается, а верх струи остаётся на месте.
                 val xs = x + (sway?.value ?: 0f) * SwayMax.toPx() * 0.6f
                 val drop = Path().apply {
-                    moveTo(x - half, -1f)
-                    cubicTo(x - half, cy - r - d(2), xs - r, cy - r * 0.7f, xs - r, cy)
+                    moveTo(x - half - edgeL, -1f)
+                    cubicTo(x - half - edgeL, cy - r - d(2), xs - r, cy - r * 0.7f, xs - r, cy)
                     cubicTo(xs - r, cy + r * 0.55f, xs - r * 0.55f, cy + r, xs, cy + r)
                     cubicTo(xs + r * 0.55f, cy + r, xs + r, cy + r * 0.55f, xs + r, cy)
-                    cubicTo(xs + r, cy - r * 0.7f, x + half, cy - r - d(2), x + half, -1f)
+                    cubicTo(xs + r, cy - r * 0.7f, x + half + edgeR, cy - r - d(2), x + half + edgeR, -1f)
                     close()
                 }
                 drawPath(drop, palette.oil)

@@ -73,7 +73,7 @@ class InkSway {
 
     fun push(dy: Float) {
         if (dy == 0f) return
-        velocity = (velocity + dy * 0.06f).coerceIn(-14f, 14f)
+        velocity = (velocity + dy * 0.045f).coerceIn(-14f, 14f)
         kicks.trySend(Unit)
     }
 
@@ -84,7 +84,7 @@ class InkSway {
                 withFrameNanos { now ->
                     val dt = ((now - last) / 1e9f).coerceIn(0f, 1f / 30f)
                     last = now
-                    velocity += (-160f * value - 4.5f * velocity) * dt
+                    velocity += (-160f * value - 6f * velocity) * dt
                     value = (value + velocity * dt).coerceIn(-1f, 1f)
                 }
             } while (abs(value) > 0.01f || abs(velocity) > 0.05f)
@@ -95,6 +95,9 @@ class InkSway {
 }
 
 val LocalInkSway = compositionLocalOf<InkSway?> { null }
+
+/** Общая фаза волн для списков: одна на всё приложение, чтобы соседние пункты стыковались. */
+val LocalInkWave = compositionLocalOf<State<Float>?> { null }
 
 /** Слушает прокрутку всех списков внутри, ничего у них не забирая. */
 fun Modifier.trackInkSway(sway: InkSway): Modifier = composed {
